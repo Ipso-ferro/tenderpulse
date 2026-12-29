@@ -1,0 +1,282 @@
+{
+  "entities": {
+    "Tender": {
+      "title": "Public Tender Opportunity",
+      "description": "Normalized government contract or grant notice ingested from official open procurement portals with sector classification, UNSPSC/CPV code, competition indicators, and executive brief.",
+      "type": "object",
+      "properties": {
+        "tenderId": { "type": "string", "maxLength": 140 },
+        "source": { "type": "string", "enum": ["uk-fts", "uk-cf", "us-grants", "co-secop"] },
+        "sourceLabel": { "type": "string", "maxLength": 80 },
+        "country": { "type": "string", "enum": ["UK", "US", "CO"] },
+        "language": { "type": "string", "enum": ["en", "es"] },
+        "sector": { "type": "string", "enum": ["construccion", "salud", "suministros", "otros"] },
+        "unspscOrCpv": { "type": "string", "maxLength": 60 },
+        "modality": { "type": "string", "maxLength": 120 },
+        "contractType": { "type": "string", "maxLength": 100 },
+        "department": { "type": "string", "maxLength": 100 },
+        "city": { "type": "string", "maxLength": 100 },
+        "durationText": { "type": "string", "maxLength": 80 },
+        "interestedProviders": { "type": "number" },
+        "submittedBids": { "type": "number" },
+        "lowCompetition": { "type": "boolean" },
+        "valueSmllvApprox": { "type": "number" },
+        "title": { "type": "string", "maxLength": 400 },
+        "buyer": { "type": "string", "maxLength": 240 },
+        "category": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "valueAmount": { "type": "number" },
+        "valueCurrency": { "type": "string", "maxLength": 10 },
+        "valueUsdApprox": { "type": "number" },
+        "publishedAt": { "type": "string", "maxLength": 40 },
+        "deadlineAt": { "type": "string", "maxLength": 40 },
+        "officialUrl": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "maxLength": 40 },
+        "summaryBullets": {
+          "type": "array",
+          "items": { "type": "string", "maxLength": 400 },
+          "maxItems": 6
+        },
+        "riskFlags": {
+          "type": "array",
+          "items": { "type": "string", "maxLength": 160 },
+          "maxItems": 6
+        },
+        "urgency": { "type": "string", "enum": ["critical", "soon", "open", "unspecified"] },
+        "syncedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": [
+        "tenderId",
+        "source",
+        "sourceLabel",
+        "country",
+        "language",
+        "sector",
+        "title",
+        "buyer",
+        "publishedAt",
+        "officialUrl",
+        "summaryBullets",
+        "urgency",
+        "syncedAt"
+      ]
+    },
+    "CompanyProfile": {
+      "title": "Company RUP & Credentials Profile",
+      "description": "User-owned company procurement profile (RUP financial indicators, SMMLV experience, UNSPSC codes, and sector certifications) used to evaluate tenders automatically.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "companyName": { "type": "string", "maxLength": 140 },
+        "nit": { "type": "string", "maxLength": 40 },
+        "sectors": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["construccion", "salud", "suministros", "otros"] },
+          "maxItems": 5
+        },
+        "unspscCodes": {
+          "type": "array",
+          "items": { "type": "string", "maxLength": 20 },
+          "maxItems": 30
+        },
+        "departments": {
+          "type": "array",
+          "items": { "type": "string", "maxLength": 60 },
+          "maxItems": 25
+        },
+        "smmlvCop": { "type": "number" },
+        "maxContractSmllv": { "type": "number" },
+        "yearsExperience": { "type": "number" },
+        "liquidityIndex": { "type": "number" },
+        "indebtednessRatio": { "type": "number" },
+        "interestCoverage": { "type": "number" },
+        "workingCapitalSmllv": { "type": "number" },
+        "hasInvima": { "type": "boolean" },
+        "hasIso9001": { "type": "boolean" },
+        "hasRupActive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": [
+        "ownerId",
+        "companyName",
+        "nit",
+        "sectors",
+        "unspscCodes",
+        "departments",
+        "smmlvCop",
+        "maxContractSmllv",
+        "yearsExperience",
+        "liquidityIndex",
+        "indebtednessRatio",
+        "interestCoverage",
+        "workingCapitalSmllv",
+        "hasInvima",
+        "hasIso9001",
+        "hasRupActive",
+        "updatedAt"
+      ]
+    },
+    "SavedFicha": {
+      "title": "Saved 4-Block Pliego Analysis Ficha",
+      "description": "User-saved 4-block executive summary and RUP compatibility evaluation extracted from a tender notice or PDF pliego.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "tenderTitle": { "type": "string", "maxLength": 400 },
+        "buyer": { "type": "string", "maxLength": 240 },
+        "sector": { "type": "string", "enum": ["construccion", "salud", "suministros", "otros"] },
+        "verdict": { "type": "string", "enum": ["go", "review", "nogo"] },
+        "affinityScore": { "type": "number" },
+        "objetoSummary": { "type": "string", "maxLength": 1200 },
+        "experienciaSummary": { "type": "string", "maxLength": 1200 },
+        "economicosSummary": { "type": "string", "maxLength": 1200 },
+        "adjudicacionSummary": { "type": "string", "maxLength": 1200 },
+        "whatsappText": { "type": "string", "maxLength": 4000 },
+        "officialUrl": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": [
+        "ownerId",
+        "tenderTitle",
+        "buyer",
+        "sector",
+        "verdict",
+        "affinityScore",
+        "objetoSummary",
+        "experienciaSummary",
+        "economicosSummary",
+        "adjudicacionSummary",
+        "whatsappText",
+        "officialUrl",
+        "createdAt"
+      ]
+    },
+    "Watchlist": {
+      "title": "Alert Watchlist Rule",
+      "description": "User-owned monitoring rule that filters live public tenders by sector, keywords, country, language, and minimum contract value.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 100 },
+        "sector": { "type": "string", "enum": ["ALL", "construccion", "salud", "suministros", "otros"] },
+        "keywords": {
+          "type": "array",
+          "items": { "type": "string", "maxLength": 60 },
+          "maxItems": 15
+        },
+        "country": { "type": "string", "enum": ["ALL", "UK", "US", "CO"] },
+        "language": { "type": "string", "enum": ["ALL", "en", "es"] },
+        "minValueUsd": { "type": "number" },
+        "channel": { "type": "string", "enum": ["email", "telegram", "webhook"] },
+        "destination": { "type": "string", "maxLength": 200 },
+        "frequency": { "type": "string", "enum": ["instant", "daily"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "sector",
+        "keywords",
+        "country",
+        "language",
+        "minValueUsd",
+        "channel",
+        "destination",
+        "frequency",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedTender": {
+      "title": "Saved Tender Pipeline Item",
+      "description": "User-bookmarked public tender tracked across qualification and bidding stages with private bid notes.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "tenderId": { "type": "string", "maxLength": 140 },
+        "tenderTitle": { "type": "string", "maxLength": 400 },
+        "buyer": { "type": "string", "maxLength": 240 },
+        "country": { "type": "string", "enum": ["UK", "US", "CO"] },
+        "sourceLabel": { "type": "string", "maxLength": 80 },
+        "deadlineAt": { "type": "string", "maxLength": 40 },
+        "valueDisplay": { "type": "string", "maxLength": 80 },
+        "officialUrl": { "type": "string", "maxLength": 600 },
+        "stage": { "type": "string", "enum": ["watching", "qualifying", "bidding", "submitted"] },
+        "notes": { "type": "string", "maxLength": 1500 },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": [
+        "ownerId",
+        "tenderId",
+        "tenderTitle",
+        "buyer",
+        "country",
+        "sourceLabel",
+        "deadlineAt",
+        "valueDisplay",
+        "officialUrl",
+        "stage",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProRequest": {
+      "title": "Pro Plan & Custom Radar Request",
+      "description": "Authenticated user request for Pro or Agency tier onboarding and custom procurement portal alerts.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "companyName": { "type": "string", "maxLength": 120 },
+        "contactEmail": { "type": "string", "maxLength": 160 },
+        "telegramHandle": { "type": "string", "maxLength": 80 },
+        "sector": { "type": "string", "maxLength": 120 },
+        "targetMarkets": { "type": "string", "maxLength": 160 },
+        "plan": { "type": "string", "enum": ["pro", "agency"] },
+        "status": { "type": "string", "enum": ["pending", "contacted", "active"] },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": [
+        "ownerId",
+        "companyName",
+        "contactEmail",
+        "telegramHandle",
+        "sector",
+        "targetMarkets",
+        "plan",
+        "status",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/tenders/{tenderId}": {
+      "schema": "Tender",
+      "description": "Optional public tenders catalog mirror (read-only for clients); live radar serves directly from backend API cache."
+    },
+    "/companyProfiles/{userId}": {
+      "schema": "CompanyProfile",
+      "description": "Per-user company RUP & credentials profile owned by userId (ownerId)."
+    },
+    "/savedFichas/{fichaId}": {
+      "schema": "SavedFicha",
+      "description": "Per-user saved 4-block pliego analysis fichas owned by ownerId."
+    },
+    "/watchlists/{watchlistId}": {
+      "schema": "Watchlist",
+      "description": "Per-user custom tender alert watchlists owned by ownerId."
+    },
+    "/savedTenders/{savedId}": {
+      "schema": "SavedTender",
+      "description": "Per-user saved tenders and bid pipeline tracking owned by ownerId."
+    },
+    "/proRequests/{requestId}": {
+      "schema": "ProRequest",
+      "description": "Authenticated user requests for Pro/Agency plan onboarding and instant alert setup."
+    }
+  }
+}

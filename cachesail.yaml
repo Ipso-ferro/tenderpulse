@@ -1,0 +1,31 @@
+version: "1"
+pods:
+  tenderpulse:
+    mode: stateless
+    visibility: public
+    region: australia-southeast1
+    sleep_after: 15m
+    compute:
+      tier: micro
+    ingress:
+      service: app
+      port: 8080
+    observability:
+      logs: true
+      metrics: true
+    edge_shield:
+      bot_wake_guard: true
+    services:
+      app:
+        build:
+          context: .
+          dockerfile: Dockerfile
+        ports:
+          - 8080
+        env:
+          NODE_ENV: production
+          IN_DOCKER: "1"
+          PORT: "8080"
+        healthcheck:
+          http: /api/health
+          port: 8080

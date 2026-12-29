@@ -1,0 +1,295 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - Collection tenders (ID: source_noticeId, server-managed) -> optional public procurement catalog mirror.
+// - Collection companyProfiles (ID: ownerId) -> fields: ownerId (string, immutable, 1..128), companyName (string, 1..140), nit (string, <=40), sectors (list, <=5), unspscCodes (list, <=30), departments (list, <=25), smmlvCop (number, 500000..10000000), maxContractSmllv (number, 0..10000000), yearsExperience (number, 0..150), liquidityIndex (number, 0..1000), indebtednessRatio (number, 0..100), interestCoverage (number, -100..10000), workingCapitalSmllv (number, -1000000..10000000), hasInvima (bool), hasIso9001 (bool), hasRupActive (bool), updatedAt (string, 10..40).
+// - Collection savedFichas (ID: auto) -> fields: ownerId (string, immutable, 1..128), tenderTitle (string, 1..400), buyer (string, 1..240), sector (enum: construccion|salud|suministros|otros), verdict (enum: go|review|nogo), affinityScore (number, 0..100), objetoSummary (string, 1..1200), experienciaSummary (string, 1..1200), economicosSummary (string, 1..1200), adjudicacionSummary (string, 1..1200), whatsappText (string, 1..4000), officialUrl (empty or http/https url, <=600), createdAt (string, immutable, 10..40).
+// - Collection watchlists (ID: auto) -> fields: ownerId (string, immutable, 1..128), name (string, 1..100), sector (enum: ALL|construccion|salud|suministros|otros), keywords (list of strings 1..60, <=15), country (enum: ALL|UK|US|CO), language (enum: ALL|en|es), minValueUsd (number, 0..1e10), channel (enum: email|telegram|webhook), destination (string, <=200), frequency (enum: instant|daily), active (bool), createdAt (string, immutable, 10..40), updatedAt (string, 10..40).
+// - Collection savedTenders (ID: auto) -> fields: ownerId (string, immutable, 1..128), tenderId (string, immutable, 1..140), tenderTitle (string, 1..400), buyer (string, 1..240), country (enum: UK|US|CO), sourceLabel (string, 1..80), deadlineAt (string, <=40), valueDisplay (string, <=80), officialUrl (http/https url, <=600), stage (enum: watching|qualifying|bidding|submitted), notes (string, <=1500), createdAt (string, immutable, 10..40), updatedAt (string, 10..40).
+// - Collection proRequests (ID: auto) -> fields: ownerId (string, immutable, 1..128), companyName (string, 1..120), contactEmail (valid email, <=160), telegramHandle (string, <=80), sector (string, 1..120), targetMarkets (string, 1..160), plan (enum: pro|agency), status (enum: pending|contacted|active; must be 'pending' on create), createdAt (string, immutable, 10..40).
+//
+// Access Matrix:
+// - tenders: get/list: public read-only; create/update/delete: denied (false).
+// - companyProfiles: get/list/delete: owner (userId == request.auth.uid && resource.data.ownerId == request.auth.uid); create: owner with ownerId == userId == request.auth.uid; update: owner with ownerId immutable.
+// - savedFichas: get/list/delete: owner; create: authenticated owner; update: denied (false).
+// - watchlists: get/list/delete: owner; create: authenticated owner; update: owner with ownerId and createdAt immutable.
+// - savedTenders: get/list/delete: owner; create: authenticated owner; update: owner -> stage, notes, updatedAt only.
+// - proRequests: get/list: owner; create: authenticated owner with status == 'pending'; update/delete: denied (false).
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(ownerId) {
+      return isAuthenticated() && request.auth.uid == ownerId;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() <= 160
+        && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$");
+    }
+
+    function isValidUrl(url) {
+      return url is string
+        && url.size() <= 600
+        && (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    function isValidOptionalUrl(url) {
+      return url is string
+        && url.size() <= 600
+        && (url == "" || url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    function isValidStringAt(list, idx, maxLen) {
+      return list.size() <= idx
+        || (list[idx] is string && list[idx].size() >= 1 && list[idx].size() <= maxLen);
+    }
+
+    function isValidKeywords(list) {
+      return list is list
+        && list.size() <= 15
+        && isValidStringAt(list, 0, 60)
+        && isValidStringAt(list, 1, 60)
+        && isValidStringAt(list, 2, 60)
+        && isValidStringAt(list, 3, 60)
+        && isValidStringAt(list, 4, 60)
+        && isValidStringAt(list, 5, 60)
+        && isValidStringAt(list, 6, 60)
+        && isValidStringAt(list, 7, 60)
+        && isValidStringAt(list, 8, 60)
+        && isValidStringAt(list, 9, 60)
+        && isValidStringAt(list, 10, 60)
+        && isValidStringAt(list, 11, 60)
+        && isValidStringAt(list, 12, 60)
+        && isValidStringAt(list, 13, 60)
+        && isValidStringAt(list, 14, 60);
+    }
+
+    function isValidSectorAt(list, idx) {
+      return list.size() <= idx
+        || (list[idx] is string && list[idx] in ['construccion', 'salud', 'suministros', 'otros']);
+    }
+
+    function isValidSectors(list) {
+      return list is list
+        && list.size() <= 5
+        && isValidSectorAt(list, 0)
+        && isValidSectorAt(list, 1)
+        && isValidSectorAt(list, 2)
+        && isValidSectorAt(list, 3)
+        && isValidSectorAt(list, 4);
+    }
+
+    function isValidUnspscSample(list) {
+      return list is list
+        && list.size() <= 30
+        && isValidStringAt(list, 0, 20)
+        && isValidStringAt(list, 1, 20)
+        && isValidStringAt(list, 2, 20)
+        && isValidStringAt(list, 3, 20)
+        && isValidStringAt(list, 4, 20);
+    }
+
+    function isValidDeptsSample(list) {
+      return list is list
+        && list.size() <= 25
+        && isValidStringAt(list, 0, 60)
+        && isValidStringAt(list, 1, 60)
+        && isValidStringAt(list, 2, 60);
+    }
+
+    function isValidCompanyProfile(data) {
+      return data.keys().hasAll([
+          'ownerId', 'companyName', 'nit', 'sectors', 'unspscCodes', 'departments',
+          'smmlvCop', 'maxContractSmllv', 'yearsExperience', 'liquidityIndex',
+          'indebtednessRatio', 'interestCoverage', 'workingCapitalSmllv',
+          'hasInvima', 'hasIso9001', 'hasRupActive', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'companyName', 'nit', 'sectors', 'unspscCodes', 'departments',
+          'smmlvCop', 'maxContractSmllv', 'yearsExperience', 'liquidityIndex',
+          'indebtednessRatio', 'interestCoverage', 'workingCapitalSmllv',
+          'hasInvima', 'hasIso9001', 'hasRupActive', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 140
+        && data.nit is string && data.nit.size() <= 40
+        && isValidSectors(data.sectors)
+        && isValidUnspscSample(data.unspscCodes)
+        && isValidDeptsSample(data.departments)
+        && data.smmlvCop is number && data.smmlvCop >= 500000 && data.smmlvCop <= 10000000
+        && data.maxContractSmllv is number && data.maxContractSmllv >= 0 && data.maxContractSmllv <= 10000000
+        && data.yearsExperience is number && data.yearsExperience >= 0 && data.yearsExperience <= 150
+        && data.liquidityIndex is number && data.liquidityIndex >= 0 && data.liquidityIndex <= 1000
+        && data.indebtednessRatio is number && data.indebtednessRatio >= 0 && data.indebtednessRatio <= 100
+        && data.interestCoverage is number && data.interestCoverage >= -100 && data.interestCoverage <= 10000
+        && data.workingCapitalSmllv is number && data.workingCapitalSmllv >= -1000000 && data.workingCapitalSmllv <= 10000000
+        && data.hasInvima is bool
+        && data.hasIso9001 is bool
+        && data.hasRupActive is bool
+        && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 40;
+    }
+
+    function isValidSavedFicha(data) {
+      return data.keys().hasAll([
+          'ownerId', 'tenderTitle', 'buyer', 'sector', 'verdict', 'affinityScore',
+          'objetoSummary', 'experienciaSummary', 'economicosSummary', 'adjudicacionSummary',
+          'whatsappText', 'officialUrl', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'tenderTitle', 'buyer', 'sector', 'verdict', 'affinityScore',
+          'objetoSummary', 'experienciaSummary', 'economicosSummary', 'adjudicacionSummary',
+          'whatsappText', 'officialUrl', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.tenderTitle is string && data.tenderTitle.size() >= 1 && data.tenderTitle.size() <= 400
+        && data.buyer is string && data.buyer.size() >= 1 && data.buyer.size() <= 240
+        && data.sector in ['construccion', 'salud', 'suministros', 'otros']
+        && data.verdict in ['go', 'review', 'nogo']
+        && data.affinityScore is number && data.affinityScore >= 0 && data.affinityScore <= 100
+        && data.objetoSummary is string && data.objetoSummary.size() >= 1 && data.objetoSummary.size() <= 1200
+        && data.experienciaSummary is string && data.experienciaSummary.size() >= 1 && data.experienciaSummary.size() <= 1200
+        && data.economicosSummary is string && data.economicosSummary.size() >= 1 && data.economicosSummary.size() <= 1200
+        && data.adjudicacionSummary is string && data.adjudicacionSummary.size() >= 1 && data.adjudicacionSummary.size() <= 1200
+        && data.whatsappText is string && data.whatsappText.size() >= 1 && data.whatsappText.size() <= 4000
+        && isValidOptionalUrl(data.officialUrl)
+        && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 40;
+    }
+
+    function isValidWatchlist(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'sector', 'keywords', 'country', 'language', 'minValueUsd',
+          'channel', 'destination', 'frequency', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'sector', 'keywords', 'country', 'language', 'minValueUsd',
+          'channel', 'destination', 'frequency', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.sector in ['ALL', 'construccion', 'salud', 'suministros', 'otros']
+        && isValidKeywords(data.keywords)
+        && data.country in ['ALL', 'UK', 'US', 'CO']
+        && data.language in ['ALL', 'en', 'es']
+        && data.minValueUsd is number && data.minValueUsd >= 0 && data.minValueUsd <= 10000000000
+        && data.channel in ['email', 'telegram', 'webhook']
+        && data.destination is string && data.destination.size() <= 200
+        && data.frequency in ['instant', 'daily']
+        && data.active is bool
+        && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 40;
+    }
+
+    function isValidSavedTender(data) {
+      return data.keys().hasAll([
+          'ownerId', 'tenderId', 'tenderTitle', 'buyer', 'country', 'sourceLabel',
+          'deadlineAt', 'valueDisplay', 'officialUrl', 'stage', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'tenderId', 'tenderTitle', 'buyer', 'country', 'sourceLabel',
+          'deadlineAt', 'valueDisplay', 'officialUrl', 'stage', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.tenderId is string && data.tenderId.size() >= 1 && data.tenderId.size() <= 140
+        && data.tenderTitle is string && data.tenderTitle.size() >= 1 && data.tenderTitle.size() <= 400
+        && data.buyer is string && data.buyer.size() >= 1 && data.buyer.size() <= 240
+        && data.country in ['UK', 'US', 'CO']
+        && data.sourceLabel is string && data.sourceLabel.size() >= 1 && data.sourceLabel.size() <= 80
+        && data.deadlineAt is string && data.deadlineAt.size() <= 40
+        && data.valueDisplay is string && data.valueDisplay.size() <= 80
+        && isValidUrl(data.officialUrl)
+        && data.stage in ['watching', 'qualifying', 'bidding', 'submitted']
+        && data.notes is string && data.notes.size() <= 1500
+        && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 40;
+    }
+
+    function isValidProRequest(data) {
+      return data.keys().hasAll([
+          'ownerId', 'companyName', 'contactEmail', 'telegramHandle',
+          'sector', 'targetMarkets', 'plan', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'companyName', 'contactEmail', 'telegramHandle',
+          'sector', 'targetMarkets', 'plan', 'status', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 120
+        && isValidEmail(data.contactEmail)
+        && data.telegramHandle is string && data.telegramHandle.size() <= 80
+        && data.sector is string && data.sector.size() >= 1 && data.sector.size() <= 120
+        && data.targetMarkets is string && data.targetMarkets.size() >= 1 && data.targetMarkets.size() <= 160
+        && data.plan in ['pro', 'agency']
+        && data.status in ['pending', 'contacted', 'active']
+        && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 40;
+    }
+
+    match /tenders/{tenderId} {
+      allow get, list: if true;
+      allow create, update, delete: if false;
+    }
+
+    match /companyProfiles/{userId} {
+      allow get, list, delete: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidCompanyProfile(request.resource.data);
+      allow update: if isOwner(userId)
+        && isValidCompanyProfile(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId']);
+    }
+
+    match /savedFichas/{fichaId} {
+      allow get, list: if isOwner(resource.data.ownerId);
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidSavedFicha(request.resource.data);
+      allow update: if false;
+      allow delete: if isOwner(resource.data.ownerId);
+    }
+
+    match /watchlists/{watchlistId} {
+      allow get, list: if isOwner(resource.data.ownerId);
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidWatchlist(request.resource.data);
+      allow update: if isOwner(resource.data.ownerId)
+        && isValidWatchlist(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt']);
+      allow delete: if isOwner(resource.data.ownerId);
+    }
+
+    match /savedTenders/{savedId} {
+      allow get, list: if isOwner(resource.data.ownerId);
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidSavedTender(request.resource.data);
+      allow update: if isOwner(resource.data.ownerId)
+        && isValidSavedTender(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'tenderId', 'createdAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stage', 'notes', 'updatedAt']);
+      allow delete: if isOwner(resource.data.ownerId);
+    }
+
+    match /proRequests/{requestId} {
+      allow get, list: if isOwner(resource.data.ownerId);
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && isValidProRequest(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
