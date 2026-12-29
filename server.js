@@ -2,7 +2,7 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import admin from 'firebase-admin';
+import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { extractText } from 'unpdf';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -11,14 +11,19 @@ const __dirname = path.dirname(__filename);
 const firebaseConfigPath = path.join(__dirname, 'firebase-applet-config.json');
 const firebaseConfig = JSON.parse(fs.readFileSync(firebaseConfigPath, 'utf8'));
 
-if (!admin.apps.length) {
-  // Only initializes Auth JWT verification (public HTTPS certs); zero GCP credentials needed.
-  admin.initializeApp({
-    projectId: firebaseConfig.projectId,
-  });
-}
+const FIREBASE_JWKS = createRemoteJWKSet(
+  new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com')
+);
+const FIREBASE_ISSUER = `https://securetoken.google.com/${firebaseConfig.projectId}`;
 
-const authAdmin = admin.auth();
+async function verifyFirebaseIdToken(idToken) {
+  const { payload } = await jwtVerify(idToken, FIREBASE_JWKS, {
+    issuer: FIREBASE_ISSUER,
+    audience: firebaseConfig.projectId,
+  });
+  if (!payload.sub) throw new Error('Missing sub claim');
+  return { uid: payload.sub, email: payload.email || '' };
+}
 
 const app = express();
 
@@ -1092,8 +1097,7 @@ async function requireAuth(req, res, next) {
   const idToken = header.slice(7).trim();
   if (!idToken) return res.status(401).json({ error: 'Missing token' });
   try {
-    const decoded = await authAdmin.verifyIdToken(idToken);
-    req.user = decoded;
+    req.user = await verifyFirebaseIdToken(idToken);
     return next();
   } catch {
     return res.status(401).json({ error: 'Invalid or expired authentication token' });
