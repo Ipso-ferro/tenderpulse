@@ -21,12 +21,18 @@ import {
   Building2,
   Check,
   Copy,
+  Cpu,
+  Edit3,
   ExternalLink,
   FileSearch,
+  FileText,
   FileUp,
   Globe,
+  GraduationCap,
   HardHat,
   HeartPulse,
+  Leaf,
+  Lock,
   LogIn,
   LogOut,
   Package,
@@ -34,9 +40,12 @@ import {
   RefreshCw,
   Scale,
   Search,
+  Shield,
   ShieldCheck,
   Sparkles,
   Trash2,
+  Truck,
+  UtensilsCrossed,
   Wallet,
   Zap,
 } from 'lucide-react';
@@ -51,31 +60,44 @@ import {
   signInWithGoogle,
 } from './firebase';
 import { t } from './i18n';
+import CompanyPortal from './CompanyPortal';
 import { DEFAULT_ATI_PROFILE, SAMPLE_PLIEGOS, type SamplePliego } from './samples';
 import {
   evaluateAgainstRup,
   formatFichaForWhatsApp,
+  SECTOR_META,
   sectorLabel,
   type RupEvaluation,
 } from './rupEvaluator';
-import type {
-  AlertChannel,
-  AlertFrequency,
-  CompanyProfile,
-  CountryCode,
-  LangCode,
-  PipelineStage,
-  PliegoExtractedRequirements,
-  PliegoFicha,
-  ProRequest,
-  SavedFicha,
-  SavedTender,
-  SectorCode,
-  Tender,
-  Watchlist,
+import {
+  BUSINESS_SECTORS,
+  type AlertChannel,
+  type AlertFrequency,
+  type CompanyProfile,
+  type CountryCode,
+  type LangCode,
+  type PipelineStage,
+  type PliegoExtractedRequirements,
+  type PliegoFicha,
+  type ProRequest,
+  type SavedFicha,
+  type SavedTender,
+  type SectorCode,
+  type Tender,
+  type Watchlist,
 } from './types';
 
 type ActiveTab = 'radar' | 'analyzer' | 'rup' | 'watchlists' | 'pipeline';
+type PortalMode = 'demo' | 'empresas';
+
+function detectPortalMode(): PortalMode {
+  if (typeof window === 'undefined') return 'demo';
+  const p = window.location.pathname.toLowerCase();
+  if (p.startsWith('/empresas') || p.startsWith('/onboarding') || p.startsWith('/buscar')) {
+    return 'empresas';
+  }
+  return 'demo';
+}
 
 function formatMoney(amount: number, currency: string): string {
   if (!amount || amount <= 0) return '';
@@ -128,16 +150,47 @@ function SectorIcon({ sector, size = 14 }: { sector: SectorCode; size?: number }
   if (sector === 'construccion') return <HardHat size={size} />;
   if (sector === 'salud') return <HeartPulse size={size} />;
   if (sector === 'suministros') return <Package size={size} />;
+  if (sector === 'consultoria') return <Briefcase size={size} />;
+  if (sector === 'tecnologia') return <Cpu size={size} />;
+  if (sector === 'logistica') return <Truck size={size} />;
+  if (sector === 'energia') return <Leaf size={size} />;
+  if (sector === 'educacion') return <GraduationCap size={size} />;
+  if (sector === 'seguridad') return <Shield size={size} />;
+  if (sector === 'alimentos') return <UtensilsCrossed size={size} />;
   return <Globe size={size} />;
 }
 
 export default function App() {
   const [lang, setLang] = useState<LangCode>('es');
+  const [portalMode, setPortalMode] = useState<PortalMode>(() => detectPortalMode());
+  const [editingCompanyPortal, setEditingCompanyPortal] = useState(false);
+  const [profileLoaded, setProfileLoaded] = useState(false);
   const [tab, setTab] = useState<ActiveTab>('radar');
   const [user, setUser] = useState<User | null>(null);
   const [authNotice, setAuthNotice] = useState('');
   const [showOpenInBrowser, setShowOpenInBrowser] = useState(isEmbeddedPreview());
   const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    const onPop = () => {
+      setPortalMode(detectPortalMode());
+      setEditingCompanyPortal(false);
+      setTab('radar');
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  function navigatePortal(mode: PortalMode) {
+    const targetPath = mode === 'empresas' ? '/empresas' : '/';
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({}, '', targetPath);
+    }
+    setPortalMode(mode);
+    setEditingCompanyPortal(false);
+    setTab('radar');
+    setErrorMsg('');
+  }
 
   // Tenders loaded from backend API
   const [tenders, setTenders] = useState<Tender[]>([]);
@@ -175,6 +228,8 @@ export default function App() {
   const [pliegoText, setPliegoText] = useState('');
   const [pliegoMeta, setPliegoMeta] = useState<Partial<Tender> | null>(null);
   const [pdfFileName, setPdfFileName] = useState('');
+  const [sourceLoadedFrom, setSourceLoadedFrom] = useState('');
+  const [loadingPliego, setLoadingPliego] = useState(false);
   const [extractingPdf, setExtractingPdf] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [analysisMode, setAnalysisMode] = useState<'ai' | 'smart-parser' | null>(null);
@@ -261,9 +316,11 @@ export default function App() {
         setSavedFichas([]);
         setProRequests([]);
         setHasSavedProfile(false);
+        setProfileLoaded(true);
         return;
       }
 
+      setProfileLoaded(false);
       if (!proEmail && currentUser.email) setProEmail(currentUser.email);
 
       unsubProfile = onSnapshot(
@@ -278,8 +335,10 @@ export default function App() {
           } else {
             setHasSavedProfile(false);
           }
+          setProfileLoaded(true);
         },
         (err) => {
+          setProfileLoaded(true);
           setErrorMsg(err.message);
           try {
             handleFirestoreError(err, OperationType.GET, `companyProfiles/${currentUser.uid}`);
@@ -429,11 +488,13 @@ export default function App() {
   }, [tenders, companyProfile, lang]);
 
   const sectorCounts = useMemo(() => {
-    const counts = { ALL: tenders.length, construccion: 0, salud: 0, suministros: 0 };
+    const counts: Record<string, number> = { ALL: tenders.length };
+    BUSINESS_SECTORS.forEach((s) => {
+      counts[s] = 0;
+    });
+    counts.otros = 0;
     tenders.forEach((it) => {
-      if (it.sector === 'construccion') counts.construccion += 1;
-      else if (it.sector === 'salud') counts.salud += 1;
-      else if (it.sector === 'suministros') counts.suministros += 1;
+      counts[it.sector] = (counts[it.sector] || 0) + 1;
     });
     return counts;
   }, [tenders]);
@@ -535,17 +596,39 @@ export default function App() {
     }
   }
 
-  function handleAnalyzeFromRadar(item: Tender) {
-    const assembled = `${item.title}\nEntidad: ${item.buyer}\nDepartamento/Ciudad: ${item.department} ${item.city}\nModalidad: ${item.modality}\nTipo de contrato: ${item.contractType}\nCódigo UNSPSC/CPV: ${item.unspscOrCpv}\nPresupuesto: ${formatMoney(item.valueAmount, item.valueCurrency)} (${item.valueSmllvApprox} SMMLV)\nPlazo: ${item.durationText}\nObjeto y descripción: ${item.description}`;
-    setPliegoMeta(item);
-    setPliegoText(assembled);
+  async function handleLoadAndAnalyzeTender(item: Tender) {
+    setErrorMsg('');
+    setFichaSavedMsg(false);
+    setCopiedWa(false);
+    setFicha(null);
     setPdfFileName('');
+    setSourceLoadedFrom('');
+    setPliegoMeta(item);
     setTab('analyzer');
-    runPliegoAnalysis(assembled, item);
+    setLoadingPliego(true);
+    try {
+      const res = await fetch('/api/load-and-analyze-tender', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tender: item, lang }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Error cargando el pliego oficial');
+      setPliegoText(data.fullPliegoText || '');
+      setSourceLoadedFrom(data.sourceLoadedFrom || item.sourceLabel);
+      setFicha(data.ficha as PliegoFicha);
+      setAnalysisMode(data.mode || 'smart-parser');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Error cargando el pliego oficial');
+      const fallbackText = `${item.title}\nEntidad: ${item.buyer}\nDepartamento/Ciudad: ${item.department} ${item.city}\nModalidad: ${item.modality}\nTipo de contrato: ${item.contractType}\nCódigo UNSPSC/CPV: ${item.unspscOrCpv}\nPresupuesto: ${formatMoney(item.valueAmount, item.valueCurrency)} (${item.valueSmllvApprox} SMMLV)\nPlazo: ${item.durationText}\nObjeto y descripción: ${item.description}`;
+      setPliegoText(fallbackText);
+    } finally {
+      setLoadingPliego(false);
+    }
   }
 
   function handleLoadSample(sample: SamplePliego) {
-    setPliegoMeta({
+    const meta = {
       title: sample.title,
       buyer: sample.buyer,
       modality: sample.modality,
@@ -555,20 +638,12 @@ export default function App() {
       valueSmllvApprox: sample.valueSmllvApprox,
       unspscOrCpv: sample.unspscOrCpv,
       officialUrl: sample.officialUrl,
-    });
+    };
+    setPliegoMeta(meta);
     setPliegoText(sample.text);
     setPdfFileName('');
-    runPliegoAnalysis(sample.text, {
-      title: sample.title,
-      buyer: sample.buyer,
-      modality: sample.modality,
-      sector: sample.sector,
-      valueAmount: sample.valueAmount,
-      valueCurrency: sample.valueCurrency,
-      valueSmllvApprox: sample.valueSmllvApprox,
-      unspscOrCpv: sample.unspscOrCpv,
-      officialUrl: sample.officialUrl,
-    });
+    setSourceLoadedFrom(lang === 'es' ? `Ejemplo: ${sample.label}` : `Sample: ${sample.label}`);
+    runPliegoAnalysis(sample.text, meta);
   }
 
   async function handlePdfUpload(file: File | null) {
@@ -580,6 +655,7 @@ export default function App() {
     setErrorMsg('');
     setExtractingPdf(true);
     setPdfFileName(file.name);
+    setSourceLoadedFrom(`PDF: ${file.name}`);
     try {
       const buf = await file.arrayBuffer();
       const res = await fetch('/api/extract-pdf', {
@@ -590,8 +666,9 @@ export default function App() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'No se pudo extraer texto del PDF');
       setPliegoText(data.text);
-      setPliegoMeta({ title: file.name.replace(/\.pdf$/i, '') });
-      await runPliegoAnalysis(data.text, { title: file.name.replace(/\.pdf$/i, '') });
+      const nextMeta = { ...(pliegoMeta || {}), title: pliegoMeta?.title || file.name.replace(/\.pdf$/i, '') };
+      setPliegoMeta(nextMeta);
+      await runPliegoAnalysis(data.text, nextMeta);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'PDF extraction error');
     } finally {
@@ -635,46 +712,39 @@ export default function App() {
     }
   }
 
-  async function handleSaveRupProfile(e: React.FormEvent) {
-    e.preventDefault();
+  async function saveCompanyProfileObj(raw: CompanyProfile): Promise<boolean> {
     setErrorMsg('');
     setProfileSavedNotice(false);
     const currentUser = await ensureSignedIn();
-    if (!currentUser) return;
+    if (!currentUser) return false;
     setSavingProfile(true);
-    const unspscCodes = unspscInput
-      .split(',')
-      .map((s) => s.trim().slice(0, 20))
-      .filter(Boolean)
-      .slice(0, 30);
-    const departments = deptsInput
-      .split(',')
-      .map((s) => s.trim().slice(0, 60))
-      .filter(Boolean)
-      .slice(0, 25);
-
     const payload: CompanyProfile = {
-      ...companyProfile,
+      ...raw,
       ownerId: currentUser.uid,
-      companyName: companyProfile.companyName.trim().slice(0, 140) || 'Mi Empresa',
-      nit: companyProfile.nit.trim().slice(0, 40),
-      sectors: companyProfile.sectors.slice(0, 5),
-      unspscCodes,
-      departments,
-      smmlvCop: Math.min(10_000_000, Math.max(500_000, Number(companyProfile.smmlvCop) || 1423500)),
-      maxContractSmllv: Math.max(0, Number(companyProfile.maxContractSmllv) || 0),
-      yearsExperience: Math.max(0, Math.min(150, Number(companyProfile.yearsExperience) || 0)),
-      liquidityIndex: Math.max(0, Math.min(1000, Number(companyProfile.liquidityIndex) || 0)),
-      indebtednessRatio: Math.max(0, Math.min(100, Number(companyProfile.indebtednessRatio) || 0)),
-      interestCoverage: Math.max(-100, Math.min(10000, Number(companyProfile.interestCoverage) || 0)),
-      workingCapitalSmllv: Math.max(-1_000_000, Math.min(10_000_000, Number(companyProfile.workingCapitalSmllv) || 0)),
+      companyName: raw.companyName.trim().slice(0, 140) || 'Mi Empresa',
+      nit: raw.nit.trim().slice(0, 40),
+      sectors: Array.from(new Set(raw.sectors)).slice(0, 12),
+      unspscCodes: raw.unspscCodes.map((s) => s.trim().slice(0, 20)).filter(Boolean).slice(0, 15),
+      departments: raw.departments.map((s) => s.trim().slice(0, 60)).filter(Boolean).slice(0, 15),
+      smmlvCop: Math.min(10_000_000, Math.max(500_000, Number(raw.smmlvCop) || 1423500)),
+      maxContractSmllv: Math.min(10_000_000, Math.max(0, Number(raw.maxContractSmllv) || 0)),
+      yearsExperience: Math.max(0, Math.min(150, Number(raw.yearsExperience) || 0)),
+      liquidityIndex: Math.max(0, Math.min(1000, Number(raw.liquidityIndex) || 0)),
+      indebtednessRatio: Math.max(0, Math.min(100, Number(raw.indebtednessRatio) || 0)),
+      interestCoverage: Math.max(-100, Math.min(10000, Number(raw.interestCoverage) || 0)),
+      workingCapitalSmllv: Math.max(-1_000_000, Math.min(10_000_000, Number(raw.workingCapitalSmllv) || 0)),
       updatedAt: new Date().toISOString(),
     };
     try {
       await setDoc(doc(db, 'companyProfiles', currentUser.uid), payload);
       setCompanyProfile(payload);
+      setUnspscInput(payload.unspscCodes.join(', '));
+      setDeptsInput(payload.departments.join(', '));
       setHasSavedProfile(true);
+      setProfileLoaded(true);
+      setEditingCompanyPortal(false);
       setProfileSavedNotice(true);
+      return true;
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Error guardando perfil RUP');
       try {
@@ -682,9 +752,29 @@ export default function App() {
       } catch {
         // logged
       }
+      return false;
     } finally {
       setSavingProfile(false);
     }
+  }
+
+  async function handleSaveRupProfile(e: React.FormEvent) {
+    e.preventDefault();
+    const unspscCodes = unspscInput
+      .split(',')
+      .map((s) => s.trim().slice(0, 20))
+      .filter(Boolean)
+      .slice(0, 15);
+    const departments = deptsInput
+      .split(',')
+      .map((s) => s.trim().slice(0, 60))
+      .filter(Boolean)
+      .slice(0, 15);
+    await saveCompanyProfileObj({
+      ...companyProfile,
+      unspscCodes,
+      departments,
+    });
   }
 
   async function handleToggleSaveTender(tender: Tender) {
@@ -704,12 +794,12 @@ export default function App() {
     try {
       await addDoc(collection(db, 'savedTenders'), {
         ownerId: currentUser.uid,
-        tenderId: tender.tenderId,
+        tenderId: tender.tenderId.slice(0, 140),
         tenderTitle: tender.title.slice(0, 400),
         buyer: tender.buyer.slice(0, 240),
         country: tender.country,
         sourceLabel: tender.sourceLabel.slice(0, 80),
-        deadlineAt: tender.deadlineAt || '',
+        deadlineAt: (tender.deadlineAt || '').slice(0, 40),
         valueDisplay: valDisp.slice(0, 80),
         officialUrl: tender.officialUrl.slice(0, 600),
         stage: 'watching' as PipelineStage,
@@ -748,7 +838,7 @@ export default function App() {
         keywords,
         country: wlCountry,
         language: wlCountry === 'CO' ? 'es' : 'ALL',
-        minValueUsd: Math.max(0, Number(wlMinVal) || 0),
+        minValueUsd: Math.min(10_000_000_000, Math.max(0, Number(wlMinVal) || 0)),
         channel: wlChannel,
         destination: wlDest.trim().slice(0, 200),
         frequency: wlFreq,
@@ -844,6 +934,10 @@ export default function App() {
     });
   }
 
+  const isEmpresasLoadingProfile = portalMode === 'empresas' && Boolean(user) && !profileLoaded;
+  const showCompanyOnboardingGate =
+    portalMode === 'empresas' && !isEmpresasLoadingProfile && (!hasSavedProfile || editingCompanyPortal);
+
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -857,48 +951,69 @@ export default function App() {
           </div>
         </div>
 
-        <nav className="nav-tabs" aria-label="Navegación principal">
-          <button
-            type="button"
-            className={`nav-tab ${tab === 'radar' ? 'active' : ''}`}
-            onClick={() => setTab('radar')}
-          >
-            <Globe size={14} /> {L.navRadar}
-          </button>
-          <button
-            type="button"
-            className={`nav-tab ${tab === 'analyzer' ? 'active' : ''}`}
-            onClick={() => setTab('analyzer')}
-          >
-            <FileSearch size={14} /> {L.navAnalyzer}
-            {savedFichas.length > 0 && <span className="nav-badge">{savedFichas.length}</span>}
-          </button>
-          <button
-            type="button"
-            className={`nav-tab ${tab === 'rup' ? 'active' : ''}`}
-            onClick={() => setTab('rup')}
-          >
-            <ShieldCheck size={14} /> {L.navRup}
-          </button>
-          <button
-            type="button"
-            className={`nav-tab ${tab === 'watchlists' ? 'active' : ''}`}
-            onClick={() => setTab('watchlists')}
-          >
-            <Bell size={14} /> {L.navWatchlists}
-            {watchlists.length > 0 && <span className="nav-badge">{watchlists.length}</span>}
-          </button>
-          <button
-            type="button"
-            className={`nav-tab ${tab === 'pipeline' ? 'active' : ''}`}
-            onClick={() => setTab('pipeline')}
-          >
-            <Briefcase size={14} /> {L.navPipeline}
-            {savedTenders.length > 0 && <span className="nav-badge">{savedTenders.length}</span>}
-          </button>
-        </nav>
+        {!showCompanyOnboardingGate && !isEmpresasLoadingProfile && (
+          <nav className="nav-tabs" aria-label="Navegación principal">
+            <button
+              type="button"
+              className={`nav-tab ${tab === 'radar' ? 'active' : ''}`}
+              onClick={() => setTab('radar')}
+            >
+              <Globe size={14} /> {L.navRadar}
+            </button>
+            <button
+              type="button"
+              className={`nav-tab ${tab === 'analyzer' ? 'active' : ''}`}
+              onClick={() => setTab('analyzer')}
+            >
+              <FileSearch size={14} /> {L.navAnalyzer}
+              {savedFichas.length > 0 && <span className="nav-badge">{savedFichas.length}</span>}
+            </button>
+            <button
+              type="button"
+              className={`nav-tab ${tab === 'rup' ? 'active' : ''}`}
+              onClick={() => setTab('rup')}
+            >
+              <ShieldCheck size={14} /> {L.navRup}
+            </button>
+            <button
+              type="button"
+              className={`nav-tab ${tab === 'watchlists' ? 'active' : ''}`}
+              onClick={() => setTab('watchlists')}
+            >
+              <Bell size={14} /> {L.navWatchlists}
+              {watchlists.length > 0 && <span className="nav-badge">{watchlists.length}</span>}
+            </button>
+            <button
+              type="button"
+              className={`nav-tab ${tab === 'pipeline' ? 'active' : ''}`}
+              onClick={() => setTab('pipeline')}
+            >
+              <Briefcase size={14} /> {L.navPipeline}
+              {savedTenders.length > 0 && <span className="nav-badge">{savedTenders.length}</span>}
+            </button>
+          </nav>
+        )}
 
         <div className="topbar-actions">
+          {portalMode === 'demo' ? (
+            <button
+              type="button"
+              className="btn btn-ghost-light"
+              onClick={() => navigatePortal('empresas')}
+            >
+              <Building2 size={14} />
+              <span>{L.companyPortalBtn}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-ghost-light"
+              onClick={() => navigatePortal('demo')}
+            >
+              <Radar size={14} />
+              <span>{L.demoLinkBtn}</span>
+            </button>
+          )}
           <div className="lang-toggle" role="group" aria-label="Idioma">
             <button
               type="button"
@@ -935,6 +1050,21 @@ export default function App() {
       </header>
 
       <main className="main">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="application/pdf"
+          style={{ display: 'none' }}
+          onChange={(e) => {
+            const f = e.target.files?.[0] || null;
+            e.target.value = '';
+            if (f) {
+              setTab('analyzer');
+              handlePdfUpload(f);
+            }
+          }}
+        />
+
         {showOpenInBrowser && !user && (
           <div className="alert-banner">
             <span>{authNotice || L.embeddedSignInHint}</span>
@@ -955,63 +1085,89 @@ export default function App() {
           </div>
         )}
 
+        {isEmpresasLoadingProfile ? (
+          <div className="panel-card" style={{ textAlign: 'center', padding: 48 }}>
+            {lang === 'es' ? 'Cargando perfil privado de tu empresa...' : 'Loading your private company profile...'}
+          </div>
+        ) : showCompanyOnboardingGate ? (
+          <CompanyPortal
+            lang={lang}
+            initialProfile={hasSavedProfile ? companyProfile : null}
+            saving={savingProfile}
+            onSaveProfile={saveCompanyProfileObj}
+            onCancel={hasSavedProfile ? () => setEditingCompanyPortal(false) : undefined}
+            renderSectorIcon={(s, sz) => <SectorIcon sector={s} size={sz} />}
+          />
+        ) : (
+          <>
+            {portalMode === 'empresas' && hasSavedProfile && (
+              <div className="active-company-bar">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <Building2 size={18} color="#0f766e" />
+                  <strong style={{ fontSize: '0.94rem' }}>{companyProfile.companyName}</strong>
+                  {companyProfile.nit && (
+                    <span className="badge badge-country mono">NIT {companyProfile.nit}</span>
+                  )}
+                  <span className="badge badge-open">
+                    <Lock size={11} />{' '}
+                    {lang === 'es' ? 'Perfil RUP Privado Activo' : 'Private Profile Active'}
+                  </span>
+                  <span className="badge badge-match mono">
+                    {companyProfile.sectors.length}{' '}
+                    {lang === 'es' ? 'sectores' : 'sectors'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-xs"
+                  onClick={() => setEditingCompanyPortal(true)}
+                >
+                  <Edit3 size={13} />{' '}
+                  {lang === 'es'
+                    ? 'Editar Datos Públicos / Privados'
+                    : 'Edit Public / Private Data'}
+                </button>
+              </div>
+            )}
+
         {/* TAB 1: RADAR EN VIVO */}
         {tab === 'radar' && (
           <>
-            <section className="sector-grid">
+            <section className="sector-scroll-row" aria-label={L.allSectors}>
               <button
                 type="button"
-                className={`sector-card ${sectorFilter === 'ALL' ? 'active' : ''}`}
+                className={`sector-chip ${sectorFilter === 'ALL' ? 'active' : ''}`}
                 onClick={() => setSectorFilter('ALL')}
               >
-                <div>
-                  <div className="sector-title">{L.allSectors}</div>
-                  <div style={{ fontSize: '0.73rem', color: 'var(--ink-500)' }}>SECOP II · UK · US</div>
-                </div>
-                <div className="sector-count mono">{sectorCounts.ALL}</div>
+                <Globe size={14} />
+                <span>{L.allSectors}</span>
+                <span className="sector-chip-count mono">{sectorCounts.ALL || 0}</span>
               </button>
-              <button
-                type="button"
-                className={`sector-card ${sectorFilter === 'construccion' ? 'active' : ''}`}
-                onClick={() => setSectorFilter('construccion')}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <HardHat size={18} color="#c2410c" />
-                  <div>
-                    <div className="sector-title">{L.sectorConstr}</div>
-                    <div style={{ fontSize: '0.72rem', color: 'var(--ink-500)' }}>Obra · Interventoría</div>
-                  </div>
-                </div>
-                <div className="sector-count mono">{sectorCounts.construccion}</div>
-              </button>
-              <button
-                type="button"
-                className={`sector-card ${sectorFilter === 'salud' ? 'active' : ''}`}
-                onClick={() => setSectorFilter('salud')}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <HeartPulse size={18} color="#047857" />
-                  <div>
-                    <div className="sector-title">{L.sectorSalud}</div>
-                    <div style={{ fontSize: '0.72rem', color: 'var(--ink-500)' }}>Hospitales · INVIMA</div>
-                  </div>
-                </div>
-                <div className="sector-count mono">{sectorCounts.salud}</div>
-              </button>
-              <button
-                type="button"
-                className={`sector-card ${sectorFilter === 'suministros' ? 'active' : ''}`}
-                onClick={() => setSectorFilter('suministros')}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Package size={18} color="#6d28d9" />
-                  <div>
-                    <div className="sector-title">{L.sectorSumin}</div>
-                    <div style={{ fontSize: '0.72rem', color: 'var(--ink-500)' }}>Dotación · Insumos</div>
-                  </div>
-                </div>
-                <div className="sector-count mono">{sectorCounts.suministros}</div>
-              </button>
+              {BUSINESS_SECTORS.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  className={`sector-chip ${sectorFilter === s ? 'active' : ''}`}
+                  onClick={() => setSectorFilter(s)}
+                >
+                  <span style={{ display: 'inline-flex', color: sectorFilter === s ? 'inherit' : SECTOR_META[s].color }}>
+                    <SectorIcon sector={s} size={14} />
+                  </span>
+                  <span>{sectorLabel(s, lang)}</span>
+                  <span className="sector-chip-count mono">{sectorCounts[s] || 0}</span>
+                </button>
+              ))}
+              {(sectorCounts.otros || 0) > 0 && (
+                <button
+                  type="button"
+                  className={`sector-chip ${sectorFilter === 'otros' ? 'active' : ''}`}
+                  onClick={() => setSectorFilter('otros')}
+                >
+                  <Globe size={14} />
+                  <span>{sectorLabel('otros', lang)}</span>
+                  <span className="sector-chip-count mono">{sectorCounts.otros || 0}</span>
+                </button>
+              )}
             </section>
 
             <section className="kpi-grid">
@@ -1212,6 +1368,28 @@ export default function App() {
                             <strong>{item.deadlineAt ? item.deadlineAt.slice(0, 10) : '—'}</strong>
                           </span>
                         </div>
+                        <div className="card-action-row">
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-xs"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleLoadAndAnalyzeTender(item);
+                            }}
+                            disabled={loadingPliego}
+                          >
+                            <FileText size={12} /> {L.cardAnalyzeBtn}
+                          </button>
+                          <a
+                            className="btn btn-outline btn-xs"
+                            href={item.officialUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <ExternalLink size={12} /> {L.openPortal}
+                          </a>
+                        </div>
                       </article>
                     );
                   })}
@@ -1296,9 +1474,22 @@ export default function App() {
                               type="button"
                               className="btn btn-primary"
                               style={{ width: '100%' }}
-                              onClick={() => handleAnalyzeFromRadar(selectedTender)}
+                              onClick={() => handleLoadAndAnalyzeTender(selectedTender)}
+                              disabled={loadingPliego}
                             >
-                              <Zap size={15} /> {L.analyzeThisBtn}
+                              <FileText size={15} /> {L.analyzeThisBtn}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-outline"
+                              style={{ width: '100%' }}
+                              onClick={() => {
+                                setPliegoMeta(selectedTender);
+                                setPdfFileName('');
+                                fileInputRef.current?.click();
+                              }}
+                            >
+                              <FileUp size={14} /> {L.uploadQuickPdfBtn}
                             </button>
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                               <button
@@ -1346,6 +1537,13 @@ export default function App() {
               </p>
             </div>
 
+            {loadingPliego && (
+              <div className="loading-pliego-banner" role="status">
+                <RefreshCw size={17} />
+                <span>{L.loadingOfficialPliego}</span>
+              </div>
+            )}
+
             <div className="panel-card" style={{ marginBottom: 18 }}>
               <div
                 className="dropzone"
@@ -1357,13 +1555,6 @@ export default function App() {
                   handlePdfUpload(file);
                 }}
               >
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="application/pdf"
-                  style={{ display: 'none' }}
-                  onChange={(e) => handlePdfUpload(e.target.files?.[0] || null)}
-                />
                 <FileUp size={26} color="#0f766e" style={{ marginBottom: 6 }} />
                 <div style={{ fontWeight: 700, fontSize: '0.94rem' }}>
                   {extractingPdf ? L.extractingPdf : L.uploadPdfBtn}
@@ -1408,9 +1599,9 @@ export default function App() {
                   type="button"
                   className="btn btn-primary"
                   onClick={() => runPliegoAnalysis()}
-                  disabled={analyzing || extractingPdf}
+                  disabled={analyzing || extractingPdf || loadingPliego}
                 >
-                  <Sparkles size={15} /> {analyzing ? L.analyzingBtn : L.runAnalysisBtn}
+                  <Sparkles size={15} /> {analyzing || loadingPliego ? L.analyzingBtn : L.runAnalysisBtn}
                 </button>
               </div>
             </div>
@@ -1427,7 +1618,11 @@ export default function App() {
                       <span className="badge badge-match mono">
                         {fichaEvaluation.affinityScore}% afinidad
                       </span>
-                      <span className="badge badge-source">{L.timeSavedBadge}</span>
+                      {sourceLoadedFrom && (
+                        <span className="badge badge-source">
+                          <FileText size={11} /> {L.sourceLoadedLabel} {sourceLoadedFrom}
+                        </span>
+                      )}
                       {analysisMode === 'ai' && (
                         <span className="badge badge-open">Análisis Profundo</span>
                       )}
@@ -1753,18 +1948,37 @@ export default function App() {
               </div>
 
               <div className="field">
-                <label>Sectores Activos</label>
-                <div className="checkbox-row">
-                  {(['construccion', 'salud', 'suministros'] as SectorCode[]).map((s) => (
-                    <label key={s}>
-                      <input
-                        type="checkbox"
-                        checked={companyProfile.sectors.includes(s)}
-                        onChange={() => toggleProfileSector(s)}
-                      />
-                      <SectorIcon sector={s} size={14} /> {sectorLabel(s, lang)}
-                    </label>
-                  ))}
+                <label>
+                  {lang === 'es'
+                    ? 'Sectores Activos (puedes seleccionar varios)'
+                    : 'Active Sectors (select multiple)'}{' '}
+                  <span className="inline-tag public">
+                    {companyProfile.sectors.length}{' '}
+                    {lang === 'es' ? 'seleccionados' : 'selected'}
+                  </span>
+                </label>
+                <div className="sector-pick-grid">
+                  {BUSINESS_SECTORS.map((s) => {
+                    const selected = companyProfile.sectors.includes(s);
+                    const meta = SECTOR_META[s];
+                    return (
+                      <button
+                        key={s}
+                        type="button"
+                        className={`sector-pick-card ${selected ? 'selected' : ''}`}
+                        onClick={() => toggleProfileSector(s)}
+                      >
+                        <span className="sector-pick-icon" style={{ color: meta.color }}>
+                          <SectorIcon sector={s} size={17} />
+                        </span>
+                        <span style={{ minWidth: 0, flex: 1 }}>
+                          <span className="sector-pick-name">{sectorLabel(s, lang)}</span>
+                          <span className="sector-pick-desc">{lang === 'es' ? meta.descEs : meta.descEn}</span>
+                        </span>
+                        {selected && <Check size={15} color="#0f766e" />}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -1949,9 +2163,12 @@ export default function App() {
                       onChange={(e) => setWlSector(e.target.value as 'ALL' | SectorCode)}
                     >
                       <option value="ALL">{L.allSectors}</option>
-                      <option value="construccion">{L.sectorConstr}</option>
-                      <option value="salud">{L.sectorSalud}</option>
-                      <option value="suministros">{L.sectorSumin}</option>
+                      {BUSINESS_SECTORS.map((s) => (
+                        <option key={s} value={s}>
+                          {sectorLabel(s, lang)}
+                        </option>
+                      ))}
+                      <option value="otros">{sectorLabel('otros', lang)}</option>
                     </select>
                   </div>
                   <div className="field">
@@ -2267,6 +2484,8 @@ export default function App() {
               </div>
             </div>
           </section>
+        )}
+          </>
         )}
       </main>
 

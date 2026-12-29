@@ -188,6 +188,7 @@ function classifySector(text, codeRaw, contractType = '') {
   const ct = String(contractType || '').toLowerCase();
   const hay = `${text || ''} ${contractType || ''}`.toLowerCase();
 
+  // 1. Salud
   const healthUnspsc = /^(42|51|85)/.test(code);
   const healthCpv = /^(33|85)/.test(code);
   const healthKw =
@@ -198,21 +199,77 @@ function classifySector(text, codeRaw, contractType = '') {
     return 'salud';
   }
 
+  // 2. Construcción
   const constrUnspsc = /^(72|30|8110|95)/.test(code);
   const constrCpv = /^(45|71)/.test(code);
   const constrType = ct.includes('obra') || ct.includes('interventor');
   const constrKw =
-    /\b(obra civil|obras|construcción|construccion|interventoría|interventoria|infraestructura|vial|acueducto|adecuación|adecuacion|mantenimiento locativo|paviment|alcantarillado|restoration|civil engineering|construction|refurbish|shopfront|remodelación)\b/i.test(
+    /\b(obra civil|obras|construcción|construccion|interventoría|interventoria|infraestructura|vial|adecuación|adecuacion|mantenimiento locativo|paviment|alcantarillado|restoration|civil engineering|construction|refurbish|shopfront|remodelación)\b/i.test(
       hay
     );
   if (constrType || constrUnspsc || constrCpv || constrKw) {
     return 'construccion';
   }
 
+  // 3. Tecnología y Software
+  const techUnspsc = /^(43|8111|8116|32)/.test(code);
+  const techCpv = /^(48|72)/.test(code);
+  const techKw =
+    /\b(software|nube|cloud|ciberseguridad|cybersecurity|desarrollo web|sistema de información|plataforma digital|licencias|hardware|computador|servidores|datos|inteligencia artificial|telecomunicac|internet|hosting)\b/i.test(
+      hay
+    );
+  if (techUnspsc || techCpv || techKw) {
+    return 'tecnologia';
+  }
+
+  // 4. Seguridad y Vigilancia
+  const secUnspsc = /^(92|46)/.test(code);
+  const secKw = /\b(vigilancia|seguridad privada|defensa|cctv|monitoreo|blindaje|escolta|alarmas|security service)\b/i.test(hay);
+  if (secUnspsc || secKw) {
+    return 'seguridad';
+  }
+
+  // 5. Educación y Cultura
+  const eduUnspsc = /^(86|60|5510)/.test(code);
+  const eduKw = /\b(educación|educacion|capacitación|capacitacion|formación|formacion|universidad|colegio|escuela|académic|training|education)\b/i.test(hay);
+  if (eduUnspsc || eduKw) {
+    return 'educacion';
+  }
+
+  // 6. Alimentos y Aseo
+  const foodUnspsc = /^(50|4713|76|91)/.test(code);
+  const foodKw = /\b(alimentos|alimentación|alimentacion|pae|refrigerios|cafetería|cafeteria|aseo|limpieza|catering|food|cleaning)\b/i.test(hay);
+  if (foodUnspsc || foodKw) {
+    return 'alimentos';
+  }
+
+  // 7. Logística y Transporte
+  const logUnspsc = /^(78|801115|8014|90|25)/.test(code);
+  const logKw = /\b(logística|logistica|transporte|eventos|operador logístico|operador logistico|vehículos|vehiculos|mensajería|bodegaje|freight|transport|logistics|fleet)\b/i.test(hay);
+  if (logUnspsc || logKw) {
+    return 'logistica';
+  }
+
+  // 8. Energía y Ambiente
+  const engUnspsc = /^(26|77|83|15)/.test(code);
+  const engKw = /\b(energía|energia|solar|eléctric|electric|ambiental|acueducto|residuos|agua potable|combustible|energy|environmental|waste)\b/i.test(hay);
+  if (engUnspsc || engKw) {
+    return 'energia';
+  }
+
+  // 9. Consultoría y Gestión
+  const consUnspsc = /^(8010|8012|8016|84|93|8011)/.test(code);
+  const consType = ct.includes('consultor');
+  const consKw = /\b(consultoría|consultoria|auditoría|auditoria|asesoría|asesoria|estudios y diseños|gerencia de proyecto|interventoría administrativa|jurídic|contable|consulting|advisory|audit)\b/i.test(hay);
+  if (consType || consUnspsc || consKw) {
+    return 'consultoria';
+  }
+
+  // 10. Suministros y Dotación
   const suppType = ct.includes('suministro') || ct.includes('compraventa');
-  const suppUnspsc = /^(14|15|24|26|27|31|39|40|43|44|46|47|52|53|55|56)/.test(code);
+  const suppUnspsc = /^(14|24|27|31|39|40|44|47|52|53|55|56)/.test(code);
   const suppKw =
-    /\b(suministro|adquisición|adquisicion|dotación|dotacion|mobiliario|insumos|ferretería|aseo y cafetería|combustible|papelería|procurement of|supply of|equipment supply|furniture)\b/i.test(
+    /\b(suministro|adquisición|adquisicion|dotación|dotacion|mobiliario|insumos|ferretería|papelería|uniformes|procurement of|supply of|equipment supply|furniture)\b/i.test(
       hay
     );
   if (suppType || suppUnspsc || suppKw) {
@@ -324,7 +381,7 @@ async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 15000) {
       ...options,
       signal: controller.signal,
       headers: {
-        'User-Agent': 'TenderPulse/2.0 (+https://tenderpulse.app)',
+        'User-Agent': 'TenderPulse/2.1 (+https://tenderpulse.pods.cachesail.com)',
         ...(options.headers || {}),
       },
     });
@@ -362,6 +419,7 @@ function mapSecopRow(r, nowIso) {
 
   const base = {
     tenderId: safeDocId('co_secop', r.id_del_proceso || r.referencia_del_proceso),
+    rawProcessId: cleanText(r.id_del_proceso || '', 80),
     source: 'co-secop',
     sourceLabel: 'Colombia SECOP II',
     country: 'CO',
@@ -415,9 +473,11 @@ async function fetchColombiaSecop() {
     `${baseFilter} AND (tipo_de_contrato='Suministros' OR tipo_de_contrato='Compraventa')`,
     // D: High-value competitive processes
     `${baseFilter} AND precio_base >= 80000000 AND (modalidad_de_contratacion='Licitación pública' OR modalidad_de_contratacion='Selección abreviada menor cuantía' OR modalidad_de_contratacion='Selección abreviada subasta inversa' OR modalidad_de_contratacion='Concurso de méritos')`,
+    // E: Consulting, Tech, Logistics, Education, Security, Food & Cleaning
+    `${baseFilter} AND (starts_with(codigo_principal_de_categoria,'V1.80') OR starts_with(codigo_principal_de_categoria,'V1.81') OR starts_with(codigo_principal_de_categoria,'V1.43') OR starts_with(codigo_principal_de_categoria,'V1.78') OR starts_with(codigo_principal_de_categoria,'V1.84') OR starts_with(codigo_principal_de_categoria,'V1.86') OR starts_with(codigo_principal_de_categoria,'V1.92') OR starts_with(codigo_principal_de_categoria,'V1.50'))`,
   ];
 
-  const limits = [15, 15, 15, 12];
+  const limits = [15, 15, 15, 12, 18];
   const results = await Promise.allSettled(queries.map((q, idx) => fetchSecopQuery(q, limits[idx])));
   const nowIso = new Date().toISOString();
   const dedup = new Map();
@@ -457,6 +517,7 @@ async function fetchUkFindATender() {
       const sector = classifySector(`${title} ${description} ${t.classification?.description || ''}`, cpv, contractType);
       const base = {
         tenderId: safeDocId('uk_fts', r.id || r.ocid),
+        rawNoticeId: cleanText(r.id || '', 100),
         source: 'uk-fts',
         sourceLabel: 'UK Find a Tender',
         country: 'UK',
@@ -516,6 +577,7 @@ async function fetchUkContractsFinder() {
       const sector = classifySector(`${title} ${description} ${t.classification?.description || ''}`, cpv, contractType);
       const base = {
         tenderId: safeDocId('uk_cf', r.id || r.ocid),
+        rawNoticeId: cleanText(r.id || '', 100),
         source: 'uk-cf',
         sourceLabel: 'UK Contracts Finder',
         country: 'UK',
@@ -567,6 +629,7 @@ async function fetchUsGrantsGov() {
       const sector = classifySector(`${title} ${h.agency || ''}`, '', 'grant');
       const base = {
         tenderId: safeDocId('us_grants', h.id || h.number),
+        opportunityId: cleanText(String(h.id || ''), 40),
         source: 'us-grants',
         sourceLabel: 'US Grants.gov',
         country: 'US',
@@ -637,11 +700,11 @@ async function syncAllPortals({ force = false } = {}) {
       }
     });
 
-    // Keep cache bounded to freshest 160 records
-    if (tendersMap.size > 160) {
+    // Keep cache bounded to freshest 200 records
+    if (tendersMap.size > 200) {
       const sorted = Array.from(tendersMap.values())
         .sort((a, b) => String(b.publishedAt).localeCompare(String(a.publishedAt)))
-        .slice(0, 160);
+        .slice(0, 200);
       tendersMap.clear();
       for (const item of sorted) tendersMap.set(item.tenderId, item);
     }
@@ -780,8 +843,9 @@ function analyzePliegoDeterministic(rawText, tenderMeta = {}, lang = 'es') {
     )
   ).slice(0, 8);
 
+  const ALL_SECTORS = ['construccion', 'salud', 'suministros', 'consultoria', 'tecnologia', 'logistica', 'energia', 'educacion', 'seguridad', 'alimentos', 'otros'];
   const sector =
-    tenderMeta?.sector && ['construccion', 'salud', 'suministros', 'otros'].includes(tenderMeta.sector)
+    tenderMeta?.sector && ALL_SECTORS.includes(tenderMeta.sector)
       ? tenderMeta.sector
       : classifySector(`${combinedTitle} ${normalized}`, codeMatches[0] || '', tenderMeta?.contractType || '');
 
@@ -1059,7 +1123,7 @@ Use exact keys:
   "experiencia": { "summary": string, "maxContractsAllowed": string, "minExperienceSmllv": number, "requiredUnspsc": string[], "specificRule": string, "allowsConsortium": boolean },
   "economicos": { "summary": string, "minLiquidity": number|null, "maxIndebtednessPct": number|null, "minInterestCoverage": number|null, "minWorkingCapitalSmllv": number|null, "bidBondRule": string, "paymentForm": string, "specialRequirements": string[] },
   "adjudicacion": { "evaluationMethod": string, "scoringBreakdown": string[], "tieBreakers": string, "scheduleHighlights": string[] },
-  "extractedRequirements": { "sector": "construccion"|"salud"|"suministros"|"otros", "minExperienceSmllv": number, "minLiquidity": number|null, "maxIndebtednessPct": number|null, "minInterestCoverage": number|null, "minWorkingCapitalSmllv": number|null, "requiredUnspsc": string[], "requiresInvima": boolean, "requiresSiteVisit": boolean, "requiresIso9001": boolean, "allowsConsortium": boolean }
+  "extractedRequirements": { "sector": "construccion"|"salud"|"suministros"|"consultoria"|"tecnologia"|"logistica"|"energia"|"educacion"|"seguridad"|"alimentos"|"otros", "minExperienceSmllv": number, "minLiquidity": number|null, "maxIndebtednessPct": number|null, "minInterestCoverage": number|null, "minWorkingCapitalSmllv": number|null, "requiredUnspsc": string[], "requiresInvima": boolean, "requiresSiteVisit": boolean, "requiresIso9001": boolean, "allowsConsortium": boolean }
 }
 For numeric fields, return null if not mentioned (use 0 for SMMLV if unknown). Reference SMMLV COP = ${DEFAULT_SMMLV_COP}.
 Metadata: ${JSON.stringify(tenderMeta || {})}
@@ -1122,7 +1186,7 @@ function matchesWatchlist(tender, wl) {
 app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
-    service: 'tenderpulse-v2',
+    service: 'tenderpulse-v2.1',
     cachedTenders: tendersMap.size,
     timestamp: new Date().toISOString(),
   });
@@ -1235,6 +1299,470 @@ app.post('/api/watchlists/preview-digest', requireAuth, async (req, res) => {
   } catch (err) {
     console.error('Digest preview failed:', err);
     res.status(500).json({ error: 'Could not generate alert digest preview' });
+  }
+});
+
+// ---------- COMPANY LOOKUP & DIRECT PLIEGO LOADER ----------
+
+function normalizeDepartment(raw) {
+  const s = cleanText(raw, 60);
+  if (!s || /no provisto|no definido|unspecified/i.test(s)) return '';
+  if (/distrito capital de bogot/i.test(s) || /^bogot[aá]/i.test(s)) return 'Bogotá D.C.';
+  return s;
+}
+
+function escapeSocrataLiteral(raw) {
+  return String(raw || '').replace(/'/g, "''").trim();
+}
+
+async function generatePublicCompanySummary(candidate, lang) {
+  const isEs = lang === 'es';
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (apiKey) {
+    try {
+      const prompt = isEs
+        ? `Resume en 2 frases concisas y profesionales la huella pública de contratación estatal en Colombia de esta empresa. Indica claramente que los indicadores financieros del RUP son privados y deben completarse manualmente. Datos: ${JSON.stringify({
+            companyName: candidate.companyName,
+            nit: candidate.nit,
+            isMipyme: candidate.isMipyme,
+            contracts: candidate.publicContractsCount,
+            maxContractSmllv: candidate.maxPublicContractSmllv,
+            sectors: candidate.detectedSectors,
+            unspscCodes: candidate.unspscCodes,
+          })}`
+        : `Summarize in 2 concise sentences this company's public government procurement footprint in Colombia, noting that RUP financial ratios are private and must be entered manually. Data: ${JSON.stringify({
+            companyName: candidate.companyName,
+            nit: candidate.nit,
+            contracts: candidate.publicContractsCount,
+            maxContractSmllv: candidate.maxPublicContractSmllv,
+            sectors: candidate.detectedSectors,
+          })}`;
+      const r = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2 } }),
+        }
+      );
+      if (r.ok) {
+        const j = await r.json();
+        const txt = j?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (txt) return cleanText(txt, 500);
+      }
+    } catch {
+      // Fallback to deterministic brief
+    }
+  }
+
+  const sectorText = candidate.detectedSectors.length ? candidate.detectedSectors.join(', ') : 'multisector';
+  if (isEs) {
+    const cPart =
+      candidate.publicContractsCount > 0
+        ? `Se encontraron ${candidate.publicContractsCount} contrato(s) público(s) en SECOP II (mayor contrato: ~${candidate.maxPublicContractSmllv.toLocaleString('en-US')} SMMLV).`
+        : 'La empresa aparece registrada en SECOP II (sin contratos electrónicos indexados en la consulta rápida).';
+    return `${candidate.companyName} (NIT ${candidate.nit || 'por confirmar'}) · Perfil público detectado en sectores: ${sectorText}. ${cPart} Los indicadores financieros del RUP (liquidez, endeudamiento, cobertura y capital de trabajo) no son públicos y deben ingresarse en la sección privada.`;
+  }
+  const cPart =
+    candidate.publicContractsCount > 0
+      ? `Found ${candidate.publicContractsCount} public contract(s) on SECOP II (largest: ~${candidate.maxPublicContractSmllv.toLocaleString('en-US')} SMMLV).`
+      : 'Company found in the SECOP II supplier registry.';
+  return `${candidate.companyName} (Tax ID ${candidate.nit || 'pending'}) · Public footprint detected across: ${sectorText}. ${cPart} Private RUP financial ratios must be entered manually in the private section below.`;
+}
+
+app.get('/api/company-lookup', async (req, res) => {
+  try {
+    const rawQ = String(req.query.q || '').trim();
+    const lang = req.query.lang === 'en' ? 'en' : 'es';
+    if (rawQ.length < 3) {
+      return res.status(400).json({ error: lang === 'es' ? 'Escribe al menos 3 caracteres del nombre o NIT.' : 'Enter at least 3 characters.' });
+    }
+
+    const compact = rawQ.replace(/[.\s]/g, '');
+    const isNitQuery = /^\d[\d-]{4,}$/.test(compact);
+    const nitBase = isNitQuery ? compact.split('-')[0].replace(/\D/g, '') : '';
+    const upperPrefix = escapeSocrataLiteral(rawQ.toUpperCase()).slice(0, 60);
+
+    // Query qmzu-gj57 (Corporate public fields ONLY — never personal rep email/phone/ID)
+    const supplierSelect =
+      'nombre,nit,departamento,municipio,codigo_categoria_principal,descripcion_categoria_principal,fecha_creacion,espyme,tipo_empresa,sitio_web';
+    const supplierWhere = nitBase
+      ? `starts_with(nit,'${escapeSocrataLiteral(nitBase)}')`
+      : `starts_with(upper(nombre),'${upperPrefix}')`;
+
+    const supplierParams = new URLSearchParams({
+      $select: supplierSelect,
+      $where: supplierWhere,
+      $limit: '6',
+    });
+
+    let supplierRows = [];
+    try {
+      supplierRows = await fetchJsonWithTimeout(
+        `https://www.datos.gov.co/resource/qmzu-gj57.json?${supplierParams.toString()}`,
+        {},
+        9000
+      );
+    } catch (err) {
+      console.warn('qmzu-gj57 lookup warning:', err.message);
+    }
+
+    // Build candidate map from suppliers
+    const candidatesMap = new Map();
+    const nitToFetch = new Set();
+
+    for (const row of Array.isArray(supplierRows) ? supplierRows : []) {
+      const nit = cleanText(row.nit || '', 30).replace(/\D/g, '');
+      const key = nit || cleanText(row.nombre, 80).toUpperCase();
+      if (!key) continue;
+      const code = normalizeCode(row.codigo_categoria_principal);
+      const dept = normalizeDepartment(row.departamento);
+      const muni = normalizeDepartment(row.municipio);
+      const detectedSector = classifySector(
+        `${row.nombre || ''} ${row.descripcion_categoria_principal || ''}`,
+        code,
+        ''
+      );
+      const createdYear = row.fecha_creacion ? new Date(row.fecha_creacion).getFullYear() : null;
+      const estYears =
+        createdYear && createdYear >= 1950 && createdYear <= new Date().getFullYear()
+          ? Math.max(1, new Date().getFullYear() - createdYear)
+          : null;
+
+      candidatesMap.set(key, {
+        companyName: cleanText(row.nombre || rawQ, 140),
+        nit: nit || cleanText(row.nit || '', 30),
+        isMipyme:
+          typeof row.espyme === 'string'
+            ? /^s[ií]$/i.test(row.espyme)
+              ? true
+              : /^no$/i.test(row.espyme)
+              ? false
+              : null
+            : null,
+        companyType: cleanText(row.tipo_empresa || '', 80),
+        website: cleanText(row.sitio_web || '', 160),
+        departmentsSet: new Set([dept, muni && muni !== dept ? '' : ''].filter(Boolean)),
+        unspscSet: new Set(code ? [code.slice(0, 8)] : []),
+        sectorsSet: new Set(detectedSector !== 'otros' ? [detectedSector] : []),
+        contracts: [],
+        estimatedYears: estYears,
+      });
+      if (nit) nitToFetch.add(nit);
+    }
+
+    if (nitBase) nitToFetch.add(nitBase);
+
+    const contractSelect =
+      'proveedor_adjudicado,documento_proveedor,nombre_entidad,valor_del_contrato,codigo_de_categoria_principal,tipo_de_contrato,departamento,ciudad,fecha_de_firma,objeto_del_contrato';
+
+    let contractRows = [];
+    try {
+      const targetNits = Array.from(nitToFetch).slice(0, 3);
+      if (targetNits.length > 0) {
+        const whereClause =
+          targetNits.length === 1
+            ? `documento_proveedor='${escapeSocrataLiteral(targetNits[0])}'`
+            : targetNits.map((n) => `documento_proveedor='${escapeSocrataLiteral(n)}'`).join(' OR ');
+        const cParams = new URLSearchParams({
+          $select: contractSelect,
+          $where: whereClause,
+          $order: 'valor_del_contrato DESC',
+          $limit: '15',
+        });
+        contractRows = await fetchJsonWithTimeout(
+          `https://www.datos.gov.co/resource/jbjy-vk9h.json?${cParams.toString()}`,
+          {},
+          9000
+        );
+      } else if (candidatesMap.size === 0) {
+        const cParams = new URLSearchParams({
+          $select: contractSelect,
+          $where: `starts_with(upper(proveedor_adjudicado),'${upperPrefix}')`,
+          $order: 'valor_del_contrato DESC',
+          $limit: '10',
+        });
+        contractRows = await fetchJsonWithTimeout(
+          `https://www.datos.gov.co/resource/jbjy-vk9h.json?${cParams.toString()}`,
+          {},
+          9000
+        );
+      }
+    } catch (err) {
+      console.warn('jbjy-vk9h lookup warning:', err.message);
+    }
+
+    for (const cr of Array.isArray(contractRows) ? contractRows : []) {
+      const docNit = cleanText(cr.documento_proveedor || '', 30).replace(/\D/g, '');
+      const key = docNit || cleanText(cr.proveedor_adjudicado, 80).toUpperCase();
+      if (!key) continue;
+      if (!candidatesMap.has(key)) {
+        candidatesMap.set(key, {
+          companyName: cleanText(cr.proveedor_adjudicado || rawQ, 140),
+          nit: docNit,
+          isMipyme: null,
+          companyType: '',
+          website: '',
+          departmentsSet: new Set(),
+          unspscSet: new Set(),
+          sectorsSet: new Set(),
+          contracts: [],
+          estimatedYears: null,
+        });
+      }
+      const entry = candidatesMap.get(key);
+      const val = Number(cr.valor_del_contrato || 0) || 0;
+      const code = normalizeCode(cr.codigo_de_categoria_principal);
+      const dept = normalizeDepartment(cr.departamento);
+      if (dept) entry.departmentsSet.add(dept);
+      if (code) entry.unspscSet.add(code.slice(0, 8));
+      const sec = classifySector(`${cr.objeto_del_contrato || ''} ${cr.tipo_de_contrato || ''}`, code, cr.tipo_de_contrato || '');
+      if (sec !== 'otros') entry.sectorsSet.add(sec);
+      entry.contracts.push({
+        buyer: cleanText(cr.nombre_entidad || '', 120),
+        valueCop: val,
+        valueSmllv: val > 0 ? Math.round((val / DEFAULT_SMMLV_COP) * 10) / 10 : 0,
+        unspsc: code,
+        date: cr.fecha_de_firma ? String(cr.fecha_de_firma).slice(0, 10) : '',
+        objectSummary: cleanText(cr.objeto_del_contrato || '', 180),
+      });
+    }
+
+    const matches = [];
+    for (const entry of Array.from(candidatesMap.values()).slice(0, 5)) {
+      const totalVal = entry.contracts.reduce((s, c) => s + (c.valueCop || 0), 0);
+      const maxVal = entry.contracts.reduce((m, c) => Math.max(m, c.valueCop || 0), 0);
+      const maxSmllv = maxVal > 0 ? Math.round((maxVal / DEFAULT_SMMLV_COP) * 10) / 10 : 0;
+      const candidate = {
+        companyName: entry.companyName,
+        nit: entry.nit,
+        isMipyme: entry.isMipyme,
+        companyType: entry.companyType,
+        website: entry.website,
+        departments: Array.from(entry.departmentsSet).filter(Boolean).slice(0, 12),
+        unspscCodes: Array.from(entry.unspscSet).filter(Boolean).slice(0, 12),
+        detectedSectors: Array.from(entry.sectorsSet).slice(0, 10),
+        publicContractsCount: entry.contracts.length,
+        totalPublicValueCop: Math.round(totalVal),
+        maxPublicContractCop: Math.round(maxVal),
+        maxPublicContractSmllv: maxSmllv,
+        estimatedYears: entry.estimatedYears,
+        recentContracts: entry.contracts.slice(0, 5),
+        aiPublicSummary: '',
+      };
+      candidate.aiPublicSummary = await generatePublicCompanySummary(candidate, lang);
+      matches.push(candidate);
+    }
+
+    return res.json({ ok: true, query: rawQ, matches });
+  } catch (err) {
+    console.error('GET /api/company-lookup failed:', err);
+    return res.status(500).json({ error: 'Failed to search public company registries.' });
+  }
+});
+
+app.post('/api/load-and-analyze-tender', async (req, res) => {
+  try {
+    const { tender, lang } = req.body || {};
+    const safeLang = lang === 'en' ? 'en' : 'es';
+    if (!tender || typeof tender !== 'object' || !tender.title) {
+      return res.status(400).json({ error: 'tender object with title is required.' });
+    }
+
+    const sections = [];
+    let sourceLoadedFrom = tender.sourceLabel || 'Official Feed';
+
+    if (tender.source === 'co-secop') {
+      const procId = escapeSocrataLiteral(tender.rawProcessId || '');
+      let fullRow = null;
+      let bidders = [];
+
+      if (procId) {
+        const tasks = await Promise.allSettled([
+          fetchJsonWithTimeout(
+            `https://www.datos.gov.co/resource/p6dx-8zbt.json?${new URLSearchParams({
+              $where: `id_del_proceso='${procId}'`,
+              $limit: '1',
+            }).toString()}`,
+            {},
+            9000
+          ),
+          fetchJsonWithTimeout(
+            `https://www.datos.gov.co/resource/hgi6-6wh3.json?${new URLSearchParams({
+              $where: `id_procedimiento='${procId}'`,
+              $limit: '10',
+            }).toString()}`,
+            {},
+            8000
+          ),
+        ]);
+        if (tasks[0].status === 'fulfilled' && Array.isArray(tasks[0].value) && tasks[0].value[0]) {
+          fullRow = tasks[0].value[0];
+          sourceLoadedFrom = 'SECOP II Expediente Oficial (Datos Abiertos)';
+        }
+        if (tasks[1].status === 'fulfilled' && Array.isArray(tasks[1].value)) {
+          bidders = tasks[1].value;
+        }
+      }
+
+      if (fullRow) {
+        const valNum = Number(fullRow.precio_base || 0) || 0;
+        const smmlv = valNum > 0 ? Math.round((valNum / DEFAULT_SMMLV_COP) * 10) / 10 : 0;
+        sections.push(
+          `EXPEDIENTE OFICIAL SECOP II — ${fullRow.id_del_proceso || ''}`,
+          `Referencia: ${fullRow.referencia_del_proceso || 'N/A'} | Portafolio: ${fullRow.id_del_portafolio || 'N/A'}`,
+          `Entidad: ${fullRow.entidad || tender.buyer} (NIT: ${fullRow.nit_entidad || 'N/D'})`,
+          `Unidad de contratación: ${fullRow.nombre_de_la_unidad_de || 'N/D'}`,
+          `Orden entidad: ${fullRow.ordenentidad || 'N/D'} | Centralizada: ${fullRow.entidad_centralizada || 'N/D'}`,
+          `Lugar de ejecución: ${fullRow.ciudad_entidad || ''}, ${fullRow.departamento_entidad || 'Colombia'}`,
+          `Modalidad: ${fullRow.modalidad_de_contratacion || tender.modality}`,
+          `Justificación modalidad: ${fullRow.justificaci_n_modalidad_de || 'N/D'}`,
+          `Tipo de contrato: ${fullRow.tipo_de_contrato || tender.contractType} | Subtipo: ${fullRow.subtipo_de_contrato || 'N/D'}`,
+          `Clasificador UNSPSC principal: ${fullRow.codigo_principal_de_categoria || tender.unspscOrCpv || 'Ver pliego'}`,
+          `Categorías adicionales: ${fullRow.categorias_adicionales || 'Ninguna'}`,
+          `Objeto del contrato: ${fullRow.descripci_n_del_procedimiento || fullRow.nombre_del_procedimiento || tender.description}`,
+          `Presupuesto oficial: ${valNum > 0 ? `$${valNum.toLocaleString('es-CO')} COP (${smmlv} SMMLV)` : 'Ver pliego oficial'}`,
+          `Plazo de ejecución: ${fullRow.duracion || 'N/D'} ${fullRow.unidad_de_duracion || ''}`,
+          `Número de lotes: ${fullRow.numero_de_lotes || '0'}`,
+          `Fase actual: ${fullRow.fase || fullRow.estado_resumen || 'N/D'} | Estado: ${fullRow.estado_del_procedimiento || 'Publicado'}`,
+          `Fecha publicación: ${fullRow.fecha_de_publicacion_del ? String(fullRow.fecha_de_publicacion_del).slice(0, 16) : 'N/D'}`,
+          `Cierre recepción de ofertas: ${fullRow.fecha_de_recepcion_de ? String(fullRow.fecha_de_recepcion_de).slice(0, 16) : 'N/D'}`,
+          `Apertura respuestas: ${fullRow.fecha_de_apertura_de_respuesta ? String(fullRow.fecha_de_apertura_de_respuesta).slice(0, 16) : 'N/D'}`,
+          `Competencia en SECOP II: Invitados=${fullRow.proveedores_invitados || 0}, Manifestaron interés=${fullRow.proveedores_que_manifestaron || 0}, Respuestas/ofertas=${fullRow.respuestas_al_procedimiento || 0}`
+        );
+        if (bidders.length > 0) {
+          sections.push(
+            `Proponentes registrados (${bidders.length}): ${bidders
+              .map((b) => `${cleanText(b.proveedor, 60)}`)
+              .filter(Boolean)
+              .join('; ')}`
+          );
+        }
+        sections.push(
+          `Nota: SECOP II publica los anexos PDF completos tras validación anti-bot en el portal oficial. Si ya descargaste el PDF de Pliegos o Estudios Previos, puedes subirlo arriba para extraer tablas exactas de Liquidez, Endeudamiento, Cobertura y Puntajes.`
+        );
+      } else {
+        sections.push(
+          `${tender.title}`,
+          `Entidad: ${tender.buyer}`,
+          `Lugar de ejecución: ${tender.city ? `${tender.city}, ` : ''}${tender.department || 'Colombia'}`,
+          `Modalidad: ${tender.modality || tender.category}`,
+          `UNSPSC: ${tender.unspscOrCpv || 'No especificado'}`,
+          `Presupuesto oficial: ${tender.valueAmount > 0 ? formatCurrencyCompact(tender.valueAmount, tender.valueCurrency) : 'Ver pliego oficial'} (${tender.valueSmllvApprox || 0} SMMLV)`,
+          `Plazo de ejecución: ${tender.durationText || 'Ver pliego oficial'}`,
+          `Objeto: ${tender.description || tender.title}`
+        );
+      }
+    } else if (tender.source === 'us-grants' && tender.opportunityId) {
+      try {
+        const oppData = await fetchJsonWithTimeout(
+          'https://api.grants.gov/v1/api/fetchOpportunity',
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ opportunityId: Number(tender.opportunityId) }),
+          },
+          10000
+        );
+        const d = oppData?.data || {};
+        const syn = d.synopsis || {};
+        sourceLoadedFrom = 'US Grants.gov Official Opportunity API';
+        sections.push(
+          `US FEDERAL FUNDING OPPORTUNITY — ${d.opportunityNumber || tender.unspscOrCpv}`,
+          `Title: ${d.opportunityTitle || tender.title}`,
+          `Agency: ${d.agencyDetails?.agencyName || tender.buyer}`,
+          `Award Ceiling: ${syn.awardCeiling ? `$${syn.awardCeiling}` : 'Not specified'} | Award Floor: ${syn.awardFloor ? `$${syn.awardFloor}` : 'Not specified'}`,
+          `Cost Sharing Required: ${syn.costSharing ? 'Yes' : 'No'}`,
+          `Deadline: ${syn.responseDate || tender.deadlineAt || 'See notice'}`,
+          `Eligible Applicants: ${(Array.isArray(syn.applicantTypes) ? syn.applicantTypes.map((a) => a.description).join('; ') : 'See synopsis')}`,
+          `Contact: ${syn.agencyContactName || ''} ${syn.agencyContactEmail || ''}`,
+          `Description: ${cleanText(syn.synopsisDesc || tender.description, 12000)}`
+        );
+      } catch (err) {
+        console.warn('Grants.gov detail warning:', err.message);
+        sections.push(`${tender.title}\nAgency: ${tender.buyer}\nDescription: ${tender.description}`);
+      }
+    } else {
+      // UK Find a Tender / Contracts Finder — attempt public PDF extraction only from allowlisted HTTPS hosts
+      let extractedFromPdf = '';
+      const ALLOWED_UK_PDF_HOSTS = new Set([
+        'www.find-tender.service.gov.uk',
+        'find-tender.service.gov.uk',
+        'www.contractsfinder.service.gov.uk',
+        'contractsfinder.service.gov.uk',
+        'assets.publishing.service.gov.uk',
+      ]);
+      let allowedPdfUrl = '';
+      if (typeof tender.officialUrl === 'string') {
+        try {
+          const parsed = new URL(tender.officialUrl);
+          if (
+            parsed.protocol === 'https:' &&
+            ALLOWED_UK_PDF_HOSTS.has(parsed.hostname.toLowerCase()) &&
+            /\.pdf$/i.test(parsed.pathname)
+          ) {
+            allowedPdfUrl = parsed.toString();
+          }
+        } catch {
+          allowedPdfUrl = '';
+        }
+      }
+      if (allowedPdfUrl) {
+        let timer;
+        try {
+          const controller = new AbortController();
+          timer = setTimeout(() => controller.abort(), 8000);
+          const pdfRes = await fetch(allowedPdfUrl, {
+            signal: controller.signal,
+            redirect: 'error',
+            headers: { 'User-Agent': 'TenderPulse/2.1' },
+          });
+          if (pdfRes.ok) {
+            const arr = new Uint8Array(await pdfRes.arrayBuffer());
+            if (arr.byteLength > 0 && arr.byteLength <= 8 * 1024 * 1024) {
+              const { text: pdfText } = await extractText(arr, { mergePages: true });
+              extractedFromPdf = String(Array.isArray(pdfText) ? pdfText.join('\n') : pdfText || '').slice(0, 40000);
+              sourceLoadedFrom = `${tender.sourceLabel} (PDF Oficial)`;
+            }
+          }
+        } catch (err) {
+          console.warn('UK PDF fetch skipped:', err.message);
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+      sections.push(
+        `OFFICIAL NOTICE — ${tender.sourceLabel}`,
+        `Title: ${tender.title}`,
+        `Buyer: ${tender.buyer}`,
+        `Classification: ${tender.unspscOrCpv || tender.category}`,
+        `Estimated Value: ${tender.valueAmount > 0 ? formatCurrencyCompact(tender.valueAmount, tender.valueCurrency) : 'Undisclosed'}`,
+        `Deadline: ${tender.deadlineAt ? tender.deadlineAt.slice(0, 10) : 'See notice'}`,
+        `Scope: ${extractedFromPdf || tender.description || tender.title}`
+      );
+    }
+
+    const fullPliegoText = sections.join('\n');
+
+    let ficha = null;
+    let mode = 'smart-parser';
+    try {
+      const aiFicha = await analyzeWithGemini(fullPliegoText, tender, safeLang);
+      if (aiFicha) {
+        ficha = aiFicha;
+        mode = 'ai';
+      }
+    } catch (aiErr) {
+      console.warn('AI extraction fallback:', aiErr.message);
+    }
+    if (!ficha) {
+      ficha = analyzePliegoDeterministic(fullPliegoText, tender, safeLang);
+    }
+
+    return res.json({ ok: true, fullPliegoText, sourceLoadedFrom, ficha, mode });
+  } catch (err) {
+    console.error('POST /api/load-and-analyze-tender failed:', err);
+    return res.status(500).json({ error: 'Failed to load and analyze tender specification.' });
   }
 });
 

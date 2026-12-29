@@ -17,6 +17,25 @@ export interface RupEvaluation {
   checks: RupCheckRow[];
 }
 
+export const SECTOR_META: Record<SectorCode, { es: string; en: string; descEs: string; descEn: string; color: string }> = {
+  construccion: { es: 'Construcción', en: 'Construction', descEs: 'Obra · Interventoría', descEn: 'Civil Works', color: '#c2410c' },
+  salud: { es: 'Salud', en: 'Healthcare', descEs: 'Hospitales · INVIMA', descEn: 'Medical · Pharma', color: '#047857' },
+  suministros: { es: 'Suministros', en: 'Supplies', descEs: 'Dotación · Mobiliario', descEn: 'Equipment · Goods', color: '#6d28d9' },
+  consultoria: { es: 'Consultoría y Gestión', en: 'Consulting', descEs: 'Auditoría · Estudios', descEn: 'Audit · Advisory', color: '#0369a1' },
+  tecnologia: { es: 'Tecnología y Software', en: 'Tech & Software', descEs: 'TI · Nube · Ciber', descEn: 'IT · Cloud · Cyber', color: '#4338ca' },
+  logistica: { es: 'Logística y Transporte', en: 'Logistics', descEs: 'Operación · Eventos', descEn: 'Fleet · Events', color: '#b45309' },
+  energia: { es: 'Energía y Ambiente', en: 'Energy & Env', descEs: 'Solar · Acueducto', descEn: 'Power · Water', color: '#0f766e' },
+  educacion: { es: 'Educación y Cultura', en: 'Education', descEs: 'Formación · Colegios', descEn: 'Training · Schools', color: '#a21caf' },
+  seguridad: { es: 'Seguridad y Vigilancia', en: 'Security', descEs: 'Vigilancia · CCTV', descEn: 'Guards · Systems', color: '#334155' },
+  alimentos: { es: 'Alimentos y Aseo', en: 'Food & Cleaning', descEs: 'PAE · Cafetería · Aseo', descEn: 'Catering · Facility', color: '#be123c' },
+  otros: { es: 'Otros', en: 'Other', descEs: 'Servicios generales', descEn: 'General services', color: '#475569' },
+};
+
+export function sectorLabel(sector: SectorCode, lang: LangCode): string {
+  const m = SECTOR_META[sector] || SECTOR_META.otros;
+  return lang === 'es' ? m.es : m.en;
+}
+
 export function evaluateAgainstRup(
   req: PliegoExtractedRequirements,
   profile: CompanyProfile,
@@ -36,16 +55,16 @@ export function evaluateAgainstRup(
   }
   checks.push({
     label: isEs ? 'Sector / Rubro' : 'Sector / Line',
-    requiredText: req.sector.toUpperCase(),
-    companyText: profile.sectors.map((s) => s.toUpperCase()).join(', ') || '—',
+    requiredText: sectorLabel(req.sector, lang),
+    companyText: profile.sectors.map((s) => sectorLabel(s, lang)).slice(0, 4).join(', ') || '—',
     status: sectorMatch ? 'pass' : 'warn',
     note: sectorMatch
       ? isEs
-        ? 'Alineado con tus líneas de negocio'
-        : 'Matches active business lines'
+        ? 'Alineado con tus sectores activos'
+        : 'Matches active sectors'
       : isEs
-      ? 'Fuera de tus sectores prioritarios'
-      : 'Outside primary sectors',
+      ? 'Fuera de tus sectores seleccionados'
+      : 'Outside selected sectors',
   });
 
   // 2. UNSPSC code match (first 4 digits = class)
@@ -212,7 +231,7 @@ export function evaluateAgainstRup(
     });
   }
 
-  // 8. Special certifications (INVIMA / ISO / RUP)
+  // 8. Special certifications
   if (req.requiresInvima) {
     if (!profile.hasInvima) {
       hardFails += 1;
@@ -277,13 +296,6 @@ export function evaluateAgainstRup(
   return { verdict, verdictLabel, affinityScore, checks };
 }
 
-export function sectorLabel(sector: SectorCode, lang: LangCode): string {
-  if (sector === 'construccion') return lang === 'es' ? 'Construcción' : 'Construction';
-  if (sector === 'salud') return lang === 'es' ? 'Salud' : 'Healthcare';
-  if (sector === 'suministros') return lang === 'es' ? 'Suministros' : 'Supplies';
-  return lang === 'es' ? 'Otros' : 'Other';
-}
-
 export function formatFichaForWhatsApp(
   ficha: PliegoFicha,
   evalRes: RupEvaluation,
@@ -316,7 +328,7 @@ export function formatFichaForWhatsApp(
   }
 
   return [
-    `${icon} *Ficha Licitación ATI — ${evalRes.verdictLabel} (${evalRes.affinityScore}% afinidad)*`,
+    `${icon} *Ficha Licitación — ${evalRes.verdictLabel} (${evalRes.affinityScore}% afinidad)*`,
     `*${ficha.tenderTitle}*`,
     `Entidad: ${ficha.objeto.buyer}`,
     `Presupuesto: ${ficha.objeto.budgetDisplay}${ficha.objeto.budgetSmllv > 0 ? ` (~${ficha.objeto.budgetSmllv} SMMLV)` : ''}`,

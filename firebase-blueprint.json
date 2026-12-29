@@ -1,69 +1,8 @@
 {
   "entities": {
-    "Tender": {
-      "title": "Public Tender Opportunity",
-      "description": "Normalized government contract or grant notice ingested from official open procurement portals with sector classification, UNSPSC/CPV code, competition indicators, and executive brief.",
-      "type": "object",
-      "properties": {
-        "tenderId": { "type": "string", "maxLength": 140 },
-        "source": { "type": "string", "enum": ["uk-fts", "uk-cf", "us-grants", "co-secop"] },
-        "sourceLabel": { "type": "string", "maxLength": 80 },
-        "country": { "type": "string", "enum": ["UK", "US", "CO"] },
-        "language": { "type": "string", "enum": ["en", "es"] },
-        "sector": { "type": "string", "enum": ["construccion", "salud", "suministros", "otros"] },
-        "unspscOrCpv": { "type": "string", "maxLength": 60 },
-        "modality": { "type": "string", "maxLength": 120 },
-        "contractType": { "type": "string", "maxLength": 100 },
-        "department": { "type": "string", "maxLength": 100 },
-        "city": { "type": "string", "maxLength": 100 },
-        "durationText": { "type": "string", "maxLength": 80 },
-        "interestedProviders": { "type": "number" },
-        "submittedBids": { "type": "number" },
-        "lowCompetition": { "type": "boolean" },
-        "valueSmllvApprox": { "type": "number" },
-        "title": { "type": "string", "maxLength": 400 },
-        "buyer": { "type": "string", "maxLength": 240 },
-        "category": { "type": "string", "maxLength": 160 },
-        "description": { "type": "string", "maxLength": 4000 },
-        "valueAmount": { "type": "number" },
-        "valueCurrency": { "type": "string", "maxLength": 10 },
-        "valueUsdApprox": { "type": "number" },
-        "publishedAt": { "type": "string", "maxLength": 40 },
-        "deadlineAt": { "type": "string", "maxLength": 40 },
-        "officialUrl": { "type": "string", "maxLength": 600 },
-        "status": { "type": "string", "maxLength": 40 },
-        "summaryBullets": {
-          "type": "array",
-          "items": { "type": "string", "maxLength": 400 },
-          "maxItems": 6
-        },
-        "riskFlags": {
-          "type": "array",
-          "items": { "type": "string", "maxLength": 160 },
-          "maxItems": 6
-        },
-        "urgency": { "type": "string", "enum": ["critical", "soon", "open", "unspecified"] },
-        "syncedAt": { "type": "string", "maxLength": 40 }
-      },
-      "required": [
-        "tenderId",
-        "source",
-        "sourceLabel",
-        "country",
-        "language",
-        "sector",
-        "title",
-        "buyer",
-        "publishedAt",
-        "officialUrl",
-        "summaryBullets",
-        "urgency",
-        "syncedAt"
-      ]
-    },
     "CompanyProfile": {
       "title": "Company RUP & Credentials Profile",
-      "description": "User-owned company procurement profile (RUP financial indicators, SMMLV experience, UNSPSC codes, and sector certifications) used to evaluate tenders automatically.",
+      "description": "User-owned company procurement profile (public SECOP identifiers plus private RUP financial indicators, SMMLV experience, UNSPSC codes, and sector certifications) used to evaluate tenders confidentially.",
       "type": "object",
       "properties": {
         "ownerId": { "type": "string", "maxLength": 128 },
@@ -71,18 +10,33 @@
         "nit": { "type": "string", "maxLength": 40 },
         "sectors": {
           "type": "array",
-          "items": { "type": "string", "enum": ["construccion", "salud", "suministros", "otros"] },
-          "maxItems": 5
+          "items": {
+            "type": "string",
+            "enum": [
+              "construccion",
+              "salud",
+              "suministros",
+              "consultoria",
+              "tecnologia",
+              "logistica",
+              "energia",
+              "educacion",
+              "seguridad",
+              "alimentos",
+              "otros"
+            ]
+          },
+          "maxItems": 12
         },
         "unspscCodes": {
           "type": "array",
           "items": { "type": "string", "maxLength": 20 },
-          "maxItems": 30
+          "maxItems": 15
         },
         "departments": {
           "type": "array",
           "items": { "type": "string", "maxLength": 60 },
-          "maxItems": 25
+          "maxItems": 15
         },
         "smmlvCop": { "type": "number" },
         "maxContractSmllv": { "type": "number" },
@@ -124,7 +78,22 @@
         "ownerId": { "type": "string", "maxLength": 128 },
         "tenderTitle": { "type": "string", "maxLength": 400 },
         "buyer": { "type": "string", "maxLength": 240 },
-        "sector": { "type": "string", "enum": ["construccion", "salud", "suministros", "otros"] },
+        "sector": {
+          "type": "string",
+          "enum": [
+            "construccion",
+            "salud",
+            "suministros",
+            "consultoria",
+            "tecnologia",
+            "logistica",
+            "energia",
+            "educacion",
+            "seguridad",
+            "alimentos",
+            "otros"
+          ]
+        },
         "verdict": { "type": "string", "enum": ["go", "review", "nogo"] },
         "affinityScore": { "type": "number" },
         "objetoSummary": { "type": "string", "maxLength": 1200 },
@@ -158,7 +127,23 @@
       "properties": {
         "ownerId": { "type": "string", "maxLength": 128 },
         "name": { "type": "string", "maxLength": 100 },
-        "sector": { "type": "string", "enum": ["ALL", "construccion", "salud", "suministros", "otros"] },
+        "sector": {
+          "type": "string",
+          "enum": [
+            "ALL",
+            "construccion",
+            "salud",
+            "suministros",
+            "consultoria",
+            "tecnologia",
+            "logistica",
+            "energia",
+            "educacion",
+            "seguridad",
+            "alimentos",
+            "otros"
+          ]
+        },
         "keywords": {
           "type": "array",
           "items": { "type": "string", "maxLength": 60 },
@@ -254,13 +239,9 @@
     }
   },
   "firestore": {
-    "/tenders/{tenderId}": {
-      "schema": "Tender",
-      "description": "Optional public tenders catalog mirror (read-only for clients); live radar serves directly from backend API cache."
-    },
     "/companyProfiles/{userId}": {
       "schema": "CompanyProfile",
-      "description": "Per-user company RUP & credentials profile owned by userId (ownerId)."
+      "description": "Per-user private company RUP & credentials profile owned by userId (ownerId)."
     },
     "/savedFichas/{fichaId}": {
       "schema": "SavedFicha",

@@ -503,6 +503,13 @@ body {
 .badge-construccion { background: #ffedd5; color: #9a3412; }
 .badge-salud { background: var(--emerald-soft); color: var(--emerald); }
 .badge-suministros { background: var(--violet-soft); color: var(--violet); }
+.badge-consultoria { background: #e0f2fe; color: #0369a1; }
+.badge-tecnologia { background: #e0e7ff; color: #4338ca; }
+.badge-logistica { background: #fef3c7; color: #b45309; }
+.badge-energia { background: #ccfbf1; color: #0f766e; }
+.badge-educacion { background: #fae8ff; color: #a21caf; }
+.badge-seguridad { background: #e2e8f0; color: #334155; }
+.badge-alimentos { background: #ffe4e6; color: #be123c; }
 .badge-otros { background: #f1f5f9; color: #475569; }
 .badge-critical { background: var(--rose-soft); color: var(--rose); }
 .badge-soon { background: var(--amber-soft); color: var(--amber); }
@@ -807,6 +814,295 @@ body {
   white-space: pre-wrap;
 }
 
+/* v2.1: Company Portal (/empresas), 10-sector picker & 1-click pliego loader */
+.onboarding-wrap {
+  max-width: 980px;
+  margin: 0 auto;
+}
+
+.onboarding-hero {
+  background: linear-gradient(135deg, #f8fafc 0%, #f0fdfa 55%, #eff6ff 100%);
+  border: 1.5px solid #cbd5e1;
+  border-radius: 16px;
+  padding: 24px 26px;
+  margin-bottom: 18px;
+  box-shadow: var(--shadow-sm);
+}
+
+.visibility-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 99px;
+  padding: 4px 10px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.visibility-pill.public {
+  background: #e0f2fe;
+  color: #0369a1;
+  border: 1px solid #bae6fd;
+}
+
+.visibility-pill.private {
+  background: #ffedd5;
+  color: #9a3412;
+  border: 1px solid #fed7aa;
+}
+
+.inline-tag {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 99px;
+  margin-left: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.inline-tag.public {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.inline-tag.private {
+  background: #ffedd5;
+  color: #9a3412;
+}
+
+.public-summary-card {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 14px;
+  margin-top: 10px;
+}
+
+.recent-contracts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #cbd5e1;
+}
+
+.recent-contract-item {
+  font-size: 0.78rem;
+  color: var(--ink-600);
+  line-height: 1.4;
+}
+
+.candidate-chip {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  border: 1.5px solid var(--border);
+  background: #fff;
+  color: var(--ink-900);
+  border-radius: 10px;
+  padding: 8px 12px;
+  cursor: pointer;
+  font-size: 0.78rem;
+  transition: all 0.15s ease;
+}
+
+.candidate-chip:hover {
+  border-color: #94a3b8;
+}
+
+.candidate-chip.active {
+  border-color: var(--accent);
+  background: #f0fdfa;
+  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.14);
+}
+
+.sector-pick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.sector-pick-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1.5px solid var(--border);
+  background: #fff;
+  border-radius: 10px;
+  padding: 11px 13px;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.15s ease;
+}
+
+.sector-pick-card:hover {
+  border-color: #94a3b8;
+  background: var(--surface-subtle);
+}
+
+.sector-pick-card.selected {
+  border-color: var(--accent);
+  background: #f0fdfa;
+  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.14);
+}
+
+.sector-pick-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.sector-pick-name {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--ink-900);
+  line-height: 1.2;
+}
+
+.sector-pick-desc {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--ink-500);
+  margin-top: 2px;
+}
+
+.private-section {
+  border: 1.5px solid #fed7aa;
+  background: linear-gradient(180deg, #fffaf5 0%, #ffffff 34%);
+}
+
+.privacy-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: #f0fdfa;
+  border: 1px solid #99f6e4;
+  color: #134e4a;
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+
+.helper-chip {
+  margin-top: 5px;
+  border: 1px dashed var(--accent);
+  background: #f0fdfa;
+  color: var(--accent-hover);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.helper-chip:hover {
+  background: #ccfbf1;
+}
+
+.active-company-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  background: var(--surface);
+  border: 1.5px solid #99f6e4;
+  border-radius: var(--radius);
+  padding: 11px 16px;
+  margin-bottom: 16px;
+  box-shadow: var(--shadow-sm);
+}
+
+.sector-scroll-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.sector-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-800);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  box-shadow: var(--shadow-sm);
+}
+
+.sector-chip:hover {
+  border-color: #94a3b8;
+}
+
+.sector-chip.active {
+  border-color: var(--accent);
+  background: #f0fdfa;
+  color: var(--accent-hover);
+  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.14);
+}
+
+.sector-chip-count {
+  font-size: 0.74rem;
+  font-weight: 800;
+  background: #f1f5f9;
+  color: var(--ink-600);
+  padding: 1px 6px;
+  border-radius: 99px;
+}
+
+.sector-chip.active .sector-chip-count {
+  background: var(--accent);
+  color: #fff;
+}
+
+.card-action-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 9px;
+}
+
+.btn-xs {
+  padding: 5px 10px;
+  font-size: 0.75rem;
+  border-radius: 7px;
+}
+
+.loading-pliego-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #eff6ff;
+  border: 1.5px solid #93c5fd;
+  color: #1e40af;
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
 @media (max-width: 1024px) {
   .sector-grid,
   .kpi-grid {
@@ -816,7 +1112,8 @@ body {
   .blocks-grid,
   .two-col,
   .pricing-grid,
-  .form-grid-3 {
+  .form-grid-3,
+  .sector-pick-grid {
     grid-template-columns: 1fr;
   }
   .detail-panel {

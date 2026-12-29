@@ -1,11 +1,38 @@
 export type TenderSource = 'uk-fts' | 'uk-cf' | 'us-grants' | 'co-secop';
 export type CountryCode = 'UK' | 'US' | 'CO';
 export type LangCode = 'en' | 'es';
-export type SectorCode = 'construccion' | 'salud' | 'suministros' | 'otros';
+export type SectorCode =
+  | 'construccion'
+  | 'salud'
+  | 'suministros'
+  | 'consultoria'
+  | 'tecnologia'
+  | 'logistica'
+  | 'energia'
+  | 'educacion'
+  | 'seguridad'
+  | 'alimentos'
+  | 'otros';
 export type UrgencyLevel = 'critical' | 'soon' | 'open' | 'unspecified';
+
+export const BUSINESS_SECTORS: SectorCode[] = [
+  'construccion',
+  'salud',
+  'suministros',
+  'consultoria',
+  'tecnologia',
+  'logistica',
+  'energia',
+  'educacion',
+  'seguridad',
+  'alimentos',
+];
 
 export interface Tender {
   tenderId: string;
+  rawProcessId?: string;
+  rawNoticeId?: string;
+  opportunityId?: string;
   source: TenderSource;
   sourceLabel: string;
   country: CountryCode;
@@ -36,6 +63,33 @@ export interface Tender {
   riskFlags: string[];
   urgency: UrgencyLevel;
   syncedAt: string;
+}
+
+export interface PublicCompanyContractSample {
+  buyer: string;
+  valueCop: number;
+  valueSmllv: number;
+  unspsc: string;
+  date: string;
+  objectSummary: string;
+}
+
+export interface PublicCompanyCandidate {
+  companyName: string;
+  nit: string;
+  isMipyme: boolean | null;
+  companyType: string;
+  website: string;
+  departments: string[];
+  unspscCodes: string[];
+  detectedSectors: SectorCode[];
+  publicContractsCount: number;
+  totalPublicValueCop: number;
+  maxPublicContractCop: number;
+  maxPublicContractSmllv: number;
+  estimatedYears: number | null;
+  recentContracts: PublicCompanyContractSample[];
+  aiPublicSummary: string;
 }
 
 export interface CompanyProfile {

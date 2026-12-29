@@ -1,15 +1,17 @@
 import type { CompanyProfile, SectorCode } from './types';
 
+// Demo profile on "/" seeded with ATI INTERNACIONAL S.A.S. verified public identifiers
+// (RUP financial indicators are illustrative until the company enters its private data)
 export const DEFAULT_ATI_PROFILE: CompanyProfile = {
   ownerId: '',
-  companyName: 'ATI Internacional',
-  nit: '900.123.456-7',
-  sectors: ['construccion', 'salud', 'suministros'],
-  unspscCodes: ['7214', '7215', '8110', '4218', '4219', '5110', '5610', '3911'],
+  companyName: 'ATI INTERNACIONAL S.A.S.',
+  nit: '830.008.196-2',
+  sectors: ['consultoria', 'logistica', 'construccion', 'salud', 'suministros'],
+  unspscCodes: ['8411', '8011', '8010', '8114', '7214', '7215', '4219', '5610'],
   departments: ['Bogotá D.C.', 'Antioquia', 'Valle del Cauca', 'Cundinamarca', 'Boyacá', 'Santander'],
   smmlvCop: 1423500,
-  maxContractSmllv: 950,
-  yearsExperience: 12,
+  maxContractSmllv: 1630,
+  yearsExperience: 31,
   liquidityIndex: 2.3,
   indebtednessRatio: 42,
   interestCoverage: 4.1,
