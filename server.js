@@ -1186,7 +1186,7 @@ function matchesWatchlist(tender, wl) {
 app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
-    service: 'tenderpulse-v2.1',
+    service: 'tenderpulse-v2.2',
     cachedTenders: tendersMap.size,
     timestamp: new Date().toISOString(),
   });

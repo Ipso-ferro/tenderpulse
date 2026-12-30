@@ -61,6 +61,13 @@ import {
 } from './firebase';
 import { t } from './i18n';
 import CompanyPortal from './CompanyPortal';
+import WelcomeLocaleModal, {
+  CountryFlagIcon,
+  detectBrowserLocaleDefaults,
+  readSavedLocale,
+  writeSavedLocale,
+  type LocaleCountry,
+} from './WelcomeLocaleModal';
 import { DEFAULT_ATI_PROFILE, SAMPLE_PLIEGOS, type SamplePliego } from './samples';
 import {
   evaluateAgainstRup,
@@ -161,7 +168,21 @@ function SectorIcon({ sector, size = 14 }: { sector: SectorCode; size?: number }
 }
 
 export default function App() {
-  const [lang, setLang] = useState<LangCode>('es');
+  const initialLocale = useMemo(() => {
+    const saved = readSavedLocale();
+    const browser = detectBrowserLocaleDefaults();
+    return { saved, browser };
+  }, []);
+  const browserLocaleDefaults = initialLocale.browser;
+  const [lang, setLang] = useState<LangCode>(
+    () => initialLocale.saved?.lang ?? initialLocale.browser.lang
+  );
+  const [showLocaleModal, setShowLocaleModal] = useState<boolean>(
+    () => initialLocale.saved === null
+  );
+  const [isFirstLocaleVisit, setIsFirstLocaleVisit] = useState<boolean>(
+    () => initialLocale.saved === null
+  );
   const [portalMode, setPortalMode] = useState<PortalMode>(() => detectPortalMode());
   const [editingCompanyPortal, setEditingCompanyPortal] = useState(false);
   const [profileLoaded, setProfileLoaded] = useState(false);
@@ -170,6 +191,10 @@ export default function App() {
   const [authNotice, setAuthNotice] = useState('');
   const [showOpenInBrowser, setShowOpenInBrowser] = useState(isEmbeddedPreview());
   const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
 
   useEffect(() => {
     const onPop = () => {
@@ -216,7 +241,9 @@ export default function App() {
   // Radar filters
   const [search, setSearch] = useState('');
   const [sectorFilter, setSectorFilter] = useState<'ALL' | SectorCode>('ALL');
-  const [countryFilter, setCountryFilter] = useState<'ALL' | CountryCode>('ALL');
+  const [countryFilter, setCountryFilter] = useState<LocaleCountry>(
+    () => initialLocale.saved?.country ?? 'ALL'
+  );
   const [modalityFilter, setModalityFilter] = useState('ALL');
   const [deptFilter, setDeptFilter] = useState('ALL');
   const [minUsdFilter, setMinUsdFilter] = useState(0);
@@ -241,7 +268,9 @@ export default function App() {
   const [wlName, setWlName] = useState('');
   const [wlSector, setWlSector] = useState<'ALL' | SectorCode>('construccion');
   const [wlKeywords, setWlKeywords] = useState('');
-  const [wlCountry, setWlCountry] = useState<'ALL' | CountryCode>('CO');
+  const [wlCountry, setWlCountry] = useState<LocaleCountry>(
+    () => initialLocale.saved?.country ?? initialLocale.browser.country
+  );
   const [wlMinVal, setWlMinVal] = useState('10000');
   const [wlChannel, setWlChannel] = useState<AlertChannel>('telegram');
   const [wlDest, setWlDest] = useState('');
@@ -498,6 +527,41 @@ export default function App() {
     });
     return counts;
   }, [tenders]);
+
+  const countryCounts = useMemo<Record<LocaleCountry, number>>(() => {
+    const counts: Record<LocaleCountry, number> = {
+      ALL: tenders.length,
+      CO: 0,
+      UK: 0,
+      US: 0,
+    };
+    tenders.forEach((it) => {
+      if (it.country === 'CO' || it.country === 'UK' || it.country === 'US') {
+        counts[it.country] += 1;
+      }
+    });
+    return counts;
+  }, [tenders]);
+
+  function handleConfirmLocale(nextCountry: LocaleCountry, nextLang: LangCode) {
+    setLang(nextLang);
+    setCountryFilter(nextCountry);
+    setWlCountry(nextCountry);
+    writeSavedLocale(nextCountry, nextLang);
+    if (nextCountry !== 'ALL') {
+      const firstMatch = tenders.find((item) => item.country === nextCountry);
+      if (firstMatch) setSelectedId(firstMatch.tenderId);
+    }
+    setShowLocaleModal(false);
+    setIsFirstLocaleVisit(false);
+  }
+
+  function handleQuickLangChange(nextLang: LangCode) {
+    setLang(nextLang);
+    if (!isFirstLocaleVisit) {
+      writeSavedLocale(countryFilter, nextLang);
+    }
+  }
 
   const modalityOptions = useMemo(() => {
     return Array.from(new Set(tenders.map((x) => x.modality).filter(Boolean))).sort();
@@ -1014,18 +1078,29 @@ export default function App() {
               <span>{L.demoLinkBtn}</span>
             </button>
           )}
-          <div className="lang-toggle" role="group" aria-label="Idioma">
+          <div className="locale-capsule" role="group" aria-label={lang === 'es' ? 'País e idioma' : 'Country and language'}>
+            <button
+              type="button"
+              id="open-locale-modal-btn"
+              className="locale-country-trigger"
+              onClick={() => setShowLocaleModal(true)}
+              title={lang === 'es' ? 'Cambiar país e idioma' : 'Change country & language'}
+            >
+              <CountryFlagIcon country={countryFilter} size={16} />
+              <span>{countryFilter === 'ALL' ? 'GLOBAL' : countryFilter}</span>
+            </button>
+            <span className="locale-capsule-divider" aria-hidden="true" />
             <button
               type="button"
               className={`lang-btn ${lang === 'es' ? 'active' : ''}`}
-              onClick={() => setLang('es')}
+              onClick={() => handleQuickLangChange('es')}
             >
               ES
             </button>
             <button
               type="button"
               className={`lang-btn ${lang === 'en' ? 'active' : ''}`}
-              onClick={() => setLang('en')}
+              onClick={() => handleQuickLangChange('en')}
             >
               EN
             </button>
@@ -1265,7 +1340,10 @@ export default function App() {
                       key={c}
                       type="button"
                       className={`filter-pill ${countryFilter === c ? 'active' : ''}`}
-                      onClick={() => setCountryFilter(c)}
+                      onClick={() => {
+                        setCountryFilter(c);
+                        if (!isFirstLocaleVisit) writeSavedLocale(c, lang);
+                      }}
                     >
                       {c === 'ALL'
                         ? L.allCountries
@@ -1293,7 +1371,7 @@ export default function App() {
                     🟢 {L.qualifiedOnly}
                   </button>
                   <span style={{ fontSize: '0.74rem', color: 'var(--ink-500)', alignSelf: 'center', marginLeft: 4 }}>
-                    Perfil: <strong>{companyProfile.companyName}</strong>
+                    {lang === 'es' ? 'Perfil:' : 'Profile:'} <strong>{companyProfile.companyName}</strong>
                   </span>
                 </div>
               </div>
@@ -1434,21 +1512,27 @@ export default function App() {
                               </div>
                             </div>
                             <div className="kv-box">
-                              <div className="kv-label">Modalidad / Código</div>
+                              <div className="kv-label">
+                                {lang === 'es' ? 'Modalidad / Código' : 'Modality / Code'}
+                              </div>
                               <div className="kv-val">
                                 {selectedTender.modality}
                                 {selectedTender.unspscOrCpv ? ` · ${selectedTender.unspscOrCpv}` : ''}
                               </div>
                             </div>
                             <div className="kv-box">
-                              <div className="kv-label">Ubicación / Plazo</div>
+                              <div className="kv-label">
+                                {lang === 'es' ? 'Ubicación / Plazo' : 'Location / Duration'}
+                              </div>
                               <div className="kv-val">
                                 {selectedTender.department}
                                 {selectedTender.durationText ? ` · ${selectedTender.durationText}` : ''}
                               </div>
                             </div>
                             <div className="kv-box">
-                              <div className="kv-label">Competencia / {L.deadline}</div>
+                              <div className="kv-label">
+                                {lang === 'es' ? 'Competencia' : 'Competition'} / {L.deadline}
+                              </div>
                               <div className="kv-val mono">
                                 {selectedTender.country === 'CO'
                                   ? `${selectedTender.submittedBids} ${L.bidsCount} · `
@@ -1460,7 +1544,7 @@ export default function App() {
 
                           <div className="detail-section">
                             <h4 className="detail-heading">
-                              <Sparkles size={13} /> Resumen rápido
+                              <Sparkles size={13} /> {lang === 'es' ? 'Resumen rápido' : 'Quick Summary'}
                             </h4>
                             <ul className="brief-list">
                               {selectedTender.summaryBullets.map((b, i) => (
@@ -1561,8 +1645,10 @@ export default function App() {
                 </div>
                 <div style={{ fontSize: '0.78rem', color: 'var(--ink-500)', marginTop: 3 }}>
                   {pdfFileName
-                    ? `Archivo cargado: ${pdfFileName}`
-                    : 'Arrastra un PDF (hasta 15 MB) o haz clic para seleccionarlo'}
+                    ? `${lang === 'es' ? 'Archivo cargado' : 'File loaded'}: ${pdfFileName}`
+                    : lang === 'es'
+                    ? 'Arrastra un PDF (hasta 15 MB) o haz clic para seleccionarlo'
+                    : 'Drag a PDF (up to 15 MB) or click to choose a file'}
                 </div>
               </div>
 
@@ -1593,7 +1679,10 @@ export default function App() {
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
                 <span style={{ fontSize: '0.78rem', color: 'var(--ink-500)' }}>
-                  Evaluando contra perfil: <strong>{companyProfile.companyName}</strong> ({companyProfile.maxContractSmllv} SMMLV · Liq {companyProfile.liquidityIndex} · End {companyProfile.indebtednessRatio}%)
+                  {lang === 'es' ? 'Evaluando contra perfil:' : 'Evaluating against profile:'}{' '}
+                  <strong>{companyProfile.companyName}</strong> ({companyProfile.maxContractSmllv} SMMLV ·{' '}
+                  {lang === 'es' ? 'Liq' : 'Liq'} {companyProfile.liquidityIndex} ·{' '}
+                  {lang === 'es' ? 'End' : 'Debt'} {companyProfile.indebtednessRatio}%)
                 </span>
                 <button
                   type="button"
@@ -1616,7 +1705,7 @@ export default function App() {
                         {fichaEvaluation.verdictLabel}
                       </span>
                       <span className="badge badge-match mono">
-                        {fichaEvaluation.affinityScore}% afinidad
+                        {fichaEvaluation.affinityScore}% {lang === 'es' ? 'afinidad' : 'fit'}
                       </span>
                       {sourceLoadedFrom && (
                         <span className="badge badge-source">
@@ -1624,7 +1713,9 @@ export default function App() {
                         </span>
                       )}
                       {analysisMode === 'ai' && (
-                        <span className="badge badge-open">Análisis Profundo</span>
+                        <span className="badge badge-open">
+                          {lang === 'es' ? 'Análisis Profundo' : 'Deep Analysis'}
+                        </span>
                       )}
                     </div>
                     <h2 style={{ margin: 0, fontSize: '1.15rem' }}>{ficha.tenderTitle}</h2>
@@ -1666,22 +1757,22 @@ export default function App() {
                     </p>
                     <div className="kv-grid">
                       <div className="kv-box">
-                        <div className="kv-label">Presupuesto</div>
+                        <div className="kv-label">{L.budget}</div>
                         <div className="kv-val mono">
                           {ficha.objeto.budgetDisplay}
                           {ficha.objeto.budgetSmllv > 0 ? ` (~${ficha.objeto.budgetSmllv} SMMLV)` : ''}
                         </div>
                       </div>
                       <div className="kv-box">
-                        <div className="kv-label">Modalidad</div>
+                        <div className="kv-label">{lang === 'es' ? 'Modalidad' : 'Modality'}</div>
                         <div className="kv-val">{ficha.objeto.modality}</div>
                       </div>
                       <div className="kv-box">
-                        <div className="kv-label">Ubicación</div>
+                        <div className="kv-label">{lang === 'es' ? 'Ubicación' : 'Location'}</div>
                         <div className="kv-val">{ficha.objeto.location}</div>
                       </div>
                       <div className="kv-box">
-                        <div className="kv-label">Plazo</div>
+                        <div className="kv-label">{lang === 'es' ? 'Plazo' : 'Duration'}</div>
                         <div className="kv-val">{ficha.objeto.duration}</div>
                       </div>
                     </div>
@@ -1697,23 +1788,29 @@ export default function App() {
                     </p>
                     <div className="kv-grid">
                       <div className="kv-box">
-                        <div className="kv-label">Contratos permitidos</div>
+                        <div className="kv-label">{lang === 'es' ? 'Contratos permitidos' : 'Allowed contracts'}</div>
                         <div className="kv-val">{ficha.experiencia.maxContractsAllowed}</div>
                       </div>
                       <div className="kv-box">
-                        <div className="kv-label">Sumatoria mínima</div>
+                        <div className="kv-label">{lang === 'es' ? 'Sumatoria mínima' : 'Min. total value'}</div>
                         <div className="kv-val mono">
                           {ficha.experiencia.minExperienceSmllv > 0
                             ? `${ficha.experiencia.minExperienceSmllv.toLocaleString('en-US')} SMMLV`
-                            : 'Ver anexo'}
+                            : lang === 'es'
+                            ? 'Ver anexo'
+                            : 'See annex'}
                         </div>
                       </div>
                     </div>
                     <div className="badges" style={{ marginTop: 8 }}>
                       <span className={`badge ${ficha.experiencia.allowsConsortium ? 'badge-go' : 'badge-review'}`}>
                         {ficha.experiencia.allowsConsortium
-                          ? '✓ Consorcio / Unión Temporal admitido'
-                          : '⚠ Restricción a consorcio'}
+                          ? lang === 'es'
+                            ? '✓ Consorcio / Unión Temporal admitido'
+                            : '✓ Consortium / JV allowed'
+                          : lang === 'es'
+                          ? '⚠ Restricción a consorcio'
+                          : '⚠ Consortium restricted'}
                       </span>
                       {ficha.experiencia.requiredUnspsc.map((c) => (
                         <span key={c} className="badge badge-source mono">
@@ -1733,7 +1830,9 @@ export default function App() {
                     </p>
                     <div className="kv-grid">
                       <div className="kv-box">
-                        <div className="kv-label">Liquidez / Endeudamiento</div>
+                        <div className="kv-label">
+                          {lang === 'es' ? 'Liquidez / Endeudamiento' : 'Liquidity / Debt Ratio'}
+                        </div>
                         <div className="kv-val mono">
                           {ficha.economicos.minLiquidity !== null ? `≥ ${ficha.economicos.minLiquidity}` : '—'} /{' '}
                           {ficha.economicos.maxIndebtednessPct !== null
@@ -1742,7 +1841,9 @@ export default function App() {
                         </div>
                       </div>
                       <div className="kv-box">
-                        <div className="kv-label">Cobertura / Cap. Trabajo</div>
+                        <div className="kv-label">
+                          {lang === 'es' ? 'Cobertura / Cap. Trabajo' : 'Coverage / Working Cap.'}
+                        </div>
                         <div className="kv-val mono">
                           {ficha.economicos.minInterestCoverage !== null
                             ? `≥ ${ficha.economicos.minInterestCoverage}`
@@ -1755,9 +1856,9 @@ export default function App() {
                       </div>
                     </div>
                     <div style={{ fontSize: '0.8rem', color: 'var(--ink-600)', marginTop: 8, lineHeight: 1.45 }}>
-                      <strong>Póliza:</strong> {ficha.economicos.bidBondRule}
+                      <strong>{lang === 'es' ? 'Póliza:' : 'Bid Bond:'}</strong> {ficha.economicos.bidBondRule}
                       <br />
-                      <strong>Pago:</strong> {ficha.economicos.paymentForm}
+                      <strong>{lang === 'es' ? 'Pago:' : 'Payment:'}</strong> {ficha.economicos.paymentForm}
                     </div>
                     {ficha.economicos.specialRequirements.length > 0 && (
                       <div className="badges" style={{ marginTop: 10 }}>
@@ -1784,11 +1885,12 @@ export default function App() {
                       ))}
                     </ul>
                     <div style={{ fontSize: '0.8rem', color: 'var(--ink-600)', lineHeight: 1.45 }}>
-                      <strong>Desempate:</strong> {ficha.adjudicacion.tieBreakers}
+                      <strong>{lang === 'es' ? 'Desempate:' : 'Tie-breaker:'}</strong> {ficha.adjudicacion.tieBreakers}
                       {ficha.adjudicacion.scheduleHighlights.length > 0 && (
                         <>
                           <br />
-                          <strong>Cronograma:</strong> {ficha.adjudicacion.scheduleHighlights.join(' · ')}
+                          <strong>{lang === 'es' ? 'Cronograma:' : 'Schedule:'}</strong>{' '}
+                          {ficha.adjudicacion.scheduleHighlights.join(' · ')}
                         </>
                       )}
                     </div>
@@ -1803,11 +1905,11 @@ export default function App() {
                   <table className="rup-table">
                     <thead>
                       <tr>
-                        <th>Criterio</th>
-                        <th>Exige el Pliego</th>
-                        <th>Tu Perfil RUP</th>
-                        <th>Estado</th>
-                        <th>Observación</th>
+                        <th>{lang === 'es' ? 'Criterio' : 'Criterion'}</th>
+                        <th>{lang === 'es' ? 'Exige el Pliego' : 'Tender Requires'}</th>
+                        <th>{lang === 'es' ? 'Tu Perfil RUP' : 'Your Profile'}</th>
+                        <th>{lang === 'es' ? 'Estado' : 'Status'}</th>
+                        <th>{lang === 'es' ? 'Observación' : 'Note'}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1826,7 +1928,17 @@ export default function App() {
                                   : 'badge-nogo'
                               }`}
                             >
-                              {row.status === 'pass' ? '🟢 Cumple' : row.status === 'warn' ? '🟡 Revisar' : '🔴 Riesgo'}
+                              {row.status === 'pass'
+                                ? lang === 'es'
+                                  ? '🟢 Cumple'
+                                  : '🟢 Pass'
+                                : row.status === 'warn'
+                                ? lang === 'es'
+                                  ? '🟡 Revisar'
+                                  : '🟡 Review'
+                                : lang === 'es'
+                                ? '🔴 Riesgo'
+                                : '🔴 Risk'}
                             </span>
                           </td>
                           <td>{row.note}</td>
@@ -1927,7 +2039,7 @@ export default function App() {
             <form className="panel-card" onSubmit={handleSaveRupProfile}>
               <div className="form-grid-2">
                 <div className="field">
-                  <label>Razón Social / Empresa</label>
+                  <label>{lang === 'es' ? 'Razón Social / Empresa' : 'Company Name'}</label>
                   <input
                     className="input"
                     required
@@ -1937,7 +2049,7 @@ export default function App() {
                   />
                 </div>
                 <div className="field">
-                  <label>NIT / Identificación Tributaria</label>
+                  <label>{lang === 'es' ? 'NIT / Identificación Tributaria' : 'Tax ID / NIT'}</label>
                   <input
                     className="input"
                     maxLength={40}
@@ -1984,7 +2096,11 @@ export default function App() {
 
               <div className="form-grid-2">
                 <div className="field">
-                  <label>Códigos UNSPSC en RUP (separados por coma)</label>
+                  <label>
+                    {lang === 'es'
+                      ? 'Códigos UNSPSC en RUP (separados por coma)'
+                      : 'UNSPSC / CPV Codes (comma separated)'}
+                  </label>
                   <input
                     className="input mono"
                     value={unspscInput}
@@ -1993,7 +2109,11 @@ export default function App() {
                   />
                 </div>
                 <div className="field">
-                  <label>Departamentos de Cobertura (separados por coma)</label>
+                  <label>
+                    {lang === 'es'
+                      ? 'Departamentos de Cobertura (separados por coma)'
+                      : 'Regions / Departments (comma separated)'}
+                  </label>
                   <input
                     className="input"
                     value={deptsInput}
@@ -2003,12 +2123,18 @@ export default function App() {
               </div>
 
               <h3 style={{ margin: '18px 0 10px', fontSize: '0.96rem', borderTop: '1px solid var(--border)', paddingTop: 14 }}>
-                Indicadores Financieros del RUP y Experiencia Acreditada
+                {lang === 'es'
+                  ? 'Indicadores Financieros del RUP y Experiencia Acreditada'
+                  : 'Financial Indicators & Accredited Experience'}
               </h3>
 
               <div className="form-grid-3">
                 <div className="field">
-                  <label>Mayor Experiencia Acreditada (SMMLV)</label>
+                  <label>
+                    {lang === 'es'
+                      ? 'Mayor Experiencia Acreditada (SMMLV)'
+                      : 'Largest Accredited Experience (SMMLV)'}
+                  </label>
                   <input
                     className="input mono"
                     type="number"
@@ -2020,7 +2146,7 @@ export default function App() {
                   />
                 </div>
                 <div className="field">
-                  <label>Años de Experiencia</label>
+                  <label>{lang === 'es' ? 'Años de Experiencia' : 'Years of Experience'}</label>
                   <input
                     className="input mono"
                     type="number"
@@ -2032,7 +2158,7 @@ export default function App() {
                   />
                 </div>
                 <div className="field">
-                  <label>SMMLV de Referencia (COP)</label>
+                  <label>{lang === 'es' ? 'SMMLV de Referencia (COP)' : 'Reference SMMLV (COP)'}</label>
                   <input
                     className="input mono"
                     type="number"
@@ -2044,7 +2170,9 @@ export default function App() {
                   />
                 </div>
                 <div className="field">
-                  <label>Índice de Liquidez (ej. 2.3)</label>
+                  <label>
+                    {lang === 'es' ? 'Índice de Liquidez (ej. 2.3)' : 'Liquidity Index (e.g. 2.3)'}
+                  </label>
                   <input
                     className="input mono"
                     type="number"
@@ -2057,7 +2185,9 @@ export default function App() {
                   />
                 </div>
                 <div className="field">
-                  <label>Nivel de Endeudamiento (% ej. 42)</label>
+                  <label>
+                    {lang === 'es' ? 'Nivel de Endeudamiento (% ej. 42)' : 'Debt Ratio (% e.g. 42)'}
+                  </label>
                   <input
                     className="input mono"
                     type="number"
@@ -2070,7 +2200,9 @@ export default function App() {
                   />
                 </div>
                 <div className="field">
-                  <label>Cobertura de Intereses (ej. 4.1)</label>
+                  <label>
+                    {lang === 'es' ? 'Cobertura de Intereses (ej. 4.1)' : 'Interest Coverage (e.g. 4.1)'}
+                  </label>
                   <input
                     className="input mono"
                     type="number"
@@ -2085,7 +2217,9 @@ export default function App() {
 
               <div className="form-grid-2">
                 <div className="field">
-                  <label>Capital de Trabajo (SMMLV)</label>
+                  <label>
+                    {lang === 'es' ? 'Capital de Trabajo (SMMLV)' : 'Working Capital (SMMLV)'}
+                  </label>
                   <input
                     className="input mono"
                     type="number"
@@ -2096,7 +2230,9 @@ export default function App() {
                   />
                 </div>
                 <div className="field">
-                  <label>Certificaciones y Registros</label>
+                  <label>
+                    {lang === 'es' ? 'Certificaciones y Registros' : 'Certifications & Registrations'}
+                  </label>
                   <div className="checkbox-row" style={{ marginTop: 10 }}>
                     <label>
                       <input
@@ -2104,7 +2240,7 @@ export default function App() {
                         checked={companyProfile.hasRupActive}
                         onChange={(e) => setCompanyProfile((p) => ({ ...p, hasRupActive: e.target.checked }))}
                       />
-                      RUP Vigente
+                      {lang === 'es' ? 'RUP Vigente' : 'Active RUP'}
                     </label>
                     <label>
                       <input
@@ -2517,6 +2653,15 @@ export default function App() {
           </div>
         </div>
       )}
+      <WelcomeLocaleModal
+        open={showLocaleModal}
+        isFirstVisit={isFirstLocaleVisit}
+        initialCountry={isFirstLocaleVisit ? browserLocaleDefaults.country : countryFilter}
+        initialLang={lang}
+        countryCounts={countryCounts}
+        onConfirm={handleConfirmLocale}
+        onClose={() => setShowLocaleModal(false)}
+      />
     </div>
   );
 }
