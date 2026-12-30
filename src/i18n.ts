@@ -2,7 +2,7 @@ import type { LangCode } from './types';
 
 export const copy = {
   es: {
-    brandSub: 'Radar & Analizador de Pliegos · SECOP II · UK · US',
+    brandSub: 'Radar & Analizador de Pliegos · SECOP II · UK · US · AU',
     navRadar: 'Radar en Vivo',
     navAnalyzer: 'Analizador de Pliegos',
     navRup: 'Perfil RUP',
@@ -99,7 +99,7 @@ export const copy = {
     close: 'Cerrar',
   },
   en: {
-    brandSub: 'Tender Radar & Analyzer · SECOP II · UK · US',
+    brandSub: 'Tender Radar & Analyzer · SECOP II · UK · US · AU',
     navRadar: 'Live Radar',
     navAnalyzer: 'Tender Analyzer',
     navRup: 'Company Profile',

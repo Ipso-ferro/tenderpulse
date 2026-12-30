@@ -662,6 +662,68 @@ async function fetchUsGrantsGov() {
     });
 }
 
+async function fetchAustraliaAusTender() {
+  const end = new Date(Date.now() - 24 * 3600 * 1000);
+  const start = new Date(end.getTime() - 7 * 24 * 3600 * 1000);
+  const fmt = (d) => d.toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const url = `https://api.tenders.gov.au/ocds/findByDates/contractPublished/${fmt(start)}/${fmt(end)}`;
+  const data = await fetchJsonWithTimeout(url, { headers: { Accept: 'application/json' } }, 20000);
+  const releases = Array.isArray(data?.releases) ? data.releases : [];
+  const nowIso = new Date().toISOString();
+  const out = [];
+  for (const rel of releases) {
+    const c = Array.isArray(rel?.contracts) ? rel.contracts[0] : null;
+    if (!c) continue;
+    const buyerParty = (rel.parties || []).find((p) => (p.roles || []).includes('procuringEntity'));
+    const supplier = (rel.parties || []).find((p) => (p.roles || []).includes('supplier'));
+    const unspsc = c.items?.[0]?.classification?.id || '';
+    const desc = cleanText(c.description || c.title || '', 600);
+    if (!desc) continue;
+    const amount = Number(c.value?.amount) || 0;
+    const title = cleanText(desc.length > 160 ? desc.slice(0, 157) + '...' : desc, 200);
+    const method = rel.tender?.procurementMethodDetails || rel.tender?.procurementMethod || 'Commonwealth procurement';
+    const sector = classifySector(`${desc} ${buyerParty?.name || ''}`, String(unspsc), 'contract');
+    const description = cleanText(
+      `${desc}. Commonwealth contract notice ${c.id} published on AusTender by ${buyerParty?.name || 'an Australian Government agency'}. Procurement method: ${method}.${supplier?.name ? ` Awarded to ${supplier.name}.` : ''}`,
+      3800
+    );
+    const base = {
+      tenderId: safeDocId('au_austender', c.id || rel.id),
+      rawNoticeId: cleanText(String(c.id || ''), 40),
+      source: 'au-austender',
+      sourceLabel: 'AusTender',
+      country: 'AU',
+      language: 'en',
+      sector,
+      unspscOrCpv: cleanText(String(unspsc), 40),
+      modality: cleanText(method, 80),
+      contractType: 'Contract notice',
+      department: cleanText(supplier?.address?.region || 'Australia', 60),
+      city: cleanText(supplier?.address?.locality || '', 60),
+      durationText: c.period?.startDate && c.period?.endDate ? `${String(c.period.startDate).slice(0, 10)} → ${String(c.period.endDate).slice(0, 10)}` : '',
+      interestedProviders: 0,
+      submittedBids: 0,
+      lowCompetition: false,
+      valueSmllvApprox: 0,
+      title,
+      buyer: cleanText(buyerParty?.name || 'Australian Government', 220),
+      category: cleanText(c.id ? `Contract ${c.id}` : 'Commonwealth contract', 150),
+      description,
+      valueAmount: amount,
+      valueCurrency: c.value?.currency || 'AUD',
+      valueUsdApprox: Math.round(amount * 0.65),
+      publishedAt: toIsoDate(rel.date || c.dateSigned) || nowIso,
+      deadlineAt: '',
+      officialUrl: 'https://www.tenders.gov.au/cn/search',
+      status: 'Awarded',
+      syncedAt: nowIso,
+    };
+    out.push({ ...base, ...buildExecutiveBrief(base) });
+    if (out.length >= 60) break;
+  }
+  return out;
+}
+
 async function syncAllPortals({ force = false } = {}) {
   if (syncInFlight) return syncInFlight;
   const now = Date.now();
@@ -681,6 +743,7 @@ async function syncAllPortals({ force = false } = {}) {
       { key: 'uk-fts', fn: fetchUkFindATender },
       { key: 'uk-cf', fn: fetchUkContractsFinder },
       { key: 'us-grants', fn: fetchUsGrantsGov },
+      { key: 'au-austender', fn: fetchAustraliaAusTender },
     ];
 
     const settled = await Promise.allSettled(tasks.map((t) => t.fn()));
@@ -1186,7 +1249,7 @@ function matchesWatchlist(tender, wl) {
 app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
-    service: 'tenderpulse-v2.2',
+    service: 'tenderpulse-v2.3',
     cachedTenders: tendersMap.size,
     timestamp: new Date().toISOString(),
   });
@@ -1682,6 +1745,18 @@ app.post('/api/load-and-analyze-tender', async (req, res) => {
         console.warn('Grants.gov detail warning:', err.message);
         sections.push(`${tender.title}\nAgency: ${tender.buyer}\nDescription: ${tender.description}`);
       }
+    } else if (tender.source === 'au-austender') {
+      sourceLoadedFrom = 'AusTender Contract Notice (OCDS)';
+      sections.push(
+        `AUSTRALIAN GOVERNMENT CONTRACT NOTICE — ${tender.rawNoticeId || tender.category}`,
+        `Title: ${tender.title}`,
+        `Agency: ${tender.buyer}`,
+        `Procurement method: ${tender.modality}`,
+        `UNSPSC: ${tender.unspscOrCpv || 'Not specified'}`,
+        `Contract value: ${tender.valueAmount > 0 ? formatCurrencyCompact(tender.valueAmount, tender.valueCurrency) : 'Not specified'}`,
+        `Contract period: ${tender.durationText || 'See notice'}`,
+        `Description: ${tender.description}`
+      );
     } else {
       // UK Find a Tender / Contracts Finder — attempt public PDF extraction only from allowlisted HTTPS hosts
       let extractedFromPdf = '';

@@ -16,21 +16,24 @@ import {
   type SectorCode,
 } from './types';
 import { SECTOR_META, sectorLabel } from './rupEvaluator';
+import {
+  COUNTRY_FORMS,
+  FORM_COUNTRIES,
+  REF_SMMLV_COP,
+  fromStoredUnits,
+  toStoredUnits,
+  type FormCountry,
+} from './countryForms';
 
 interface CompanyPortalProps {
   lang: LangCode;
+  initialCountry?: string;
   initialProfile: CompanyProfile | null;
   saving: boolean;
   onSaveProfile: (profile: CompanyProfile) => Promise<boolean>;
   onCancel?: () => void;
   renderSectorIcon: (sector: SectorCode, size?: number) => React.ReactNode;
 }
-
-const QUICK_EXAMPLES = [
-  'ATI INTERNACIONAL',
-  'AUDIFARMA',
-  'CONSTRUCTORA CONCONCRETO',
-];
 
 function formatCopCompact(n: number): string {
   if (!n || n <= 0) return '$0 COP';
@@ -41,6 +44,7 @@ function formatCopCompact(n: number): string {
 
 export default function CompanyPortal({
   lang,
+  initialCountry,
   initialProfile,
   saving,
   onSaveProfile,
@@ -48,6 +52,13 @@ export default function CompanyPortal({
   renderSectorIcon,
 }: CompanyPortalProps) {
   const isEs = lang === 'es';
+  const [formCountry, setFormCountry] = useState<FormCountry>(
+    (FORM_COUNTRIES as string[]).includes(initialCountry || '') ? (initialCountry as FormCountry) : 'CO'
+  );
+  const cfg = COUNTRY_FORMS[formCountry];
+  const L = (b: { es: string; en: string }) => (isEs ? b.es : b.en);
+  const conv = (v: number | undefined) =>
+    initialProfile && v !== undefined ? String(fromStoredUnits(cfg, v)) : '';
 
   // AI / Open-data lookup state
   const [lookupQuery, setLookupQuery] = useState(initialProfile?.companyName || '');
@@ -72,7 +83,7 @@ export default function CompanyPortal({
   // Private fields (empty by default unless editing existing saved profile!)
   const [smmlvCop, setSmmlvCop] = useState(String(initialProfile?.smmlvCop || 1423500));
   const [maxContractSmllv, setMaxContractSmllv] = useState(
-    initialProfile ? String(initialProfile.maxContractSmllv) : ''
+    conv(initialProfile?.maxContractSmllv)
   );
   const [yearsExperience, setYearsExperience] = useState(
     initialProfile ? String(initialProfile.yearsExperience) : ''
@@ -87,13 +98,27 @@ export default function CompanyPortal({
     initialProfile ? String(initialProfile.interestCoverage) : ''
   );
   const [workingCapitalSmllv, setWorkingCapitalSmllv] = useState(
-    initialProfile ? String(initialProfile.workingCapitalSmllv) : ''
+    conv(initialProfile?.workingCapitalSmllv)
   );
   const [hasRupActive, setHasRupActive] = useState(initialProfile?.hasRupActive ?? true);
   const [hasInvima, setHasInvima] = useState(initialProfile?.hasInvima ?? false);
   const [hasIso9001, setHasIso9001] = useState(initialProfile?.hasIso9001 ?? false);
 
   const [formError, setFormError] = useState('');
+
+  function switchCountry(c: FormCountry) {
+    if (c === formCountry) return;
+    setFormCountry(c);
+    setCandidates([]);
+    setSelectedCandidate(null);
+    setLookupError('');
+    setMaxContractSmllv('');
+    setWorkingCapitalSmllv('');
+    setUnspscInput('');
+    setDeptsInput('');
+    setNit('');
+    setHasInvima(false);
+  }
 
   function applyCandidate(c: PublicCompanyCandidate) {
     setSelectedCandidate(c);
@@ -206,13 +231,13 @@ export default function CompanyPortal({
       sectors: sectors.slice(0, 12),
       unspscCodes,
       departments,
-      smmlvCop: Math.min(10_000_000, Math.max(500_000, Number(smmlvCop) || 1423500)),
-      maxContractSmllv: Math.min(10_000_000, Math.max(0, Number(maxContractSmllv) || 0)),
+      smmlvCop: cfg.smmlvMode ? Math.min(10_000_000, Math.max(500_000, Number(smmlvCop) || REF_SMMLV_COP)) : REF_SMMLV_COP,
+      maxContractSmllv: Math.min(10_000_000, Math.max(0, toStoredUnits(cfg, Number(maxContractSmllv) || 0))),
       yearsExperience: Math.min(150, Math.max(0, Number(yearsExperience) || 0)),
       liquidityIndex: Math.min(1000, Math.max(0, Number(liquidityIndex) || 0)),
       indebtednessRatio: Math.min(100, Math.max(0, Number(indebtednessRatio) || 0)),
       interestCoverage: Math.min(10000, Math.max(-100, Number(interestCoverage) || 0)),
-      workingCapitalSmllv: Math.min(10_000_000, Math.max(-1_000_000, Number(workingCapitalSmllv) || 0)),
+      workingCapitalSmllv: Math.min(10_000_000, Math.max(-1_000_000, toStoredUnits(cfg, Number(workingCapitalSmllv) || 0))),
       hasInvima,
       hasIso9001,
       hasRupActive,
@@ -248,15 +273,31 @@ export default function CompanyPortal({
         </p>
       </div>
 
+      <div className="pill-group" style={{ marginBottom: 14 }} role="tablist" aria-label={isEs ? 'País de tu empresa' : 'Company country'}>
+        <span style={{ fontSize: '0.78rem', color: 'var(--ink-500)', alignSelf: 'center' }}>
+          {isEs ? 'País de tu empresa:' : 'Your company’s country:'}
+        </span>
+        {FORM_COUNTRIES.map((c) => (
+          <button
+            key={c}
+            type="button"
+            role="tab"
+            aria-selected={c === formCountry}
+            className={`filter-pill ${c === formCountry ? 'active' : ''}`}
+            onClick={() => switchCountry(c)}
+          >
+            {L(COUNTRY_FORMS[c].name)}
+          </button>
+        ))}
+      </div>
+
       {/* SECTION A: PUBLIC DATA FINDER */}
       <section className="panel-card" style={{ marginBottom: 18 }}>
         <div className="card-meta-top" style={{ marginBottom: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Globe size={18} color="#0369a1" />
             <h2 style={{ margin: 0, fontSize: '1.08rem' }}>
-              {isEs
-                ? 'Paso 1 · Buscador con IA de Datos Públicos (SECOP II)'
-                : 'Step 1 · AI Public Company Record Finder'}
+              {L(cfg.finderTitle)}
             </h2>
           </div>
           <span className="visibility-pill public">
@@ -265,11 +306,11 @@ export default function CompanyPortal({
         </div>
 
         <p style={{ margin: '0 0 12px', fontSize: '0.84rem', color: 'var(--ink-600)' }}>
-          {isEs
-            ? 'Escribe el nombre o NIT de tu empresa. Consultamos únicamente registros públicos abiertos (razón social, códigos UNSPSC, contratos adjudicados y cobertura) — nunca extraemos datos personales de representantes.'
-            : 'Enter your company name or tax ID. Only open public corporate records are queried.'}
+          {L(cfg.finderHint)}
         </p>
 
+        {cfg.hasPublicFinder && (
+          <>
         <div className="filter-row" style={{ marginBottom: 10 }}>
           <div className="search-wrap">
             <Search size={15} className="search-icon" />
@@ -284,7 +325,7 @@ export default function CompanyPortal({
                   runLookup();
                 }
               }}
-              placeholder={isEs ? 'Ej. ATI INTERNACIONAL o 830008196' : 'e.g. ATI INTERNACIONAL or 830008196'}
+              placeholder={L(cfg.finderPlaceholder)}
             />
           </div>
           <button
@@ -308,7 +349,7 @@ export default function CompanyPortal({
           <span style={{ fontSize: '0.74rem', color: 'var(--ink-500)', alignSelf: 'center' }}>
             {isEs ? 'Probar:' : 'Try:'}
           </span>
-          {QUICK_EXAMPLES.map((ex) => (
+          {cfg.examples.map((ex) => (
             <button
               key={ex}
               type="button"
@@ -382,6 +423,8 @@ export default function CompanyPortal({
             )}
           </div>
         )}
+          </>
+        )}
       </section>
 
       {/* FORM: PUBLIC EDITABLE + PRIVATE MANDATORY */}
@@ -407,7 +450,7 @@ export default function CompanyPortal({
           <div className="form-grid-2">
             <div className="field">
               <label>
-                {isEs ? 'Razón Social / Empresa *' : 'Company Name *'}{' '}
+                {L(cfg.nameLabel)}{' '}
                 <span className="inline-tag public">{isEs ? 'Público' : 'Public'}</span>
               </label>
               <input
@@ -416,12 +459,12 @@ export default function CompanyPortal({
                 maxLength={140}
                 value={companyName}
                 onChange={(e) => setCompanyName(e.target.value)}
-                placeholder="Ej. ATI INTERNACIONAL S.A.S."
+                placeholder={cfg.namePlaceholder}
               />
             </div>
             <div className="field">
               <label>
-                {isEs ? 'NIT / Identificación Fiscal *' : 'Tax ID / NIT *'}{' '}
+                {L(cfg.taxIdLabel)}{' '}
                 <span className="inline-tag public">{isEs ? 'Público' : 'Public'}</span>
               </label>
               <input
@@ -430,7 +473,7 @@ export default function CompanyPortal({
                 maxLength={40}
                 value={nit}
                 onChange={(e) => setNit(e.target.value)}
-                placeholder="830.008.196-2"
+                placeholder={cfg.taxIdPlaceholder}
               />
             </div>
           </div>
@@ -470,26 +513,26 @@ export default function CompanyPortal({
           <div className="form-grid-2">
             <div className="field">
               <label>
-                {isEs ? 'Códigos UNSPSC (separados por coma)' : 'UNSPSC / CPV Codes (comma separated)'}{' '}
+                {L(cfg.codesLabel)}{' '}
                 <span className="inline-tag public">{isEs ? 'Público' : 'Public'}</span>
               </label>
               <input
                 className="input mono"
                 value={unspscInput}
                 onChange={(e) => setUnspscInput(e.target.value)}
-                placeholder="8011, 7215, 4219, 5610, 8111"
+                placeholder={cfg.codesPlaceholder}
               />
             </div>
             <div className="field">
               <label>
-                {isEs ? 'Departamentos de Cobertura (separados por coma)' : 'Regions / Departments'}{' '}
+                {L(cfg.regionLabel)}{' '}
                 <span className="inline-tag public">{isEs ? 'Público' : 'Public'}</span>
               </label>
               <input
                 className="input"
                 value={deptsInput}
                 onChange={(e) => setDeptsInput(e.target.value)}
-                placeholder="Bogotá D.C., Antioquia, Valle del Cauca"
+                placeholder={cfg.regionPlaceholder}
               />
             </div>
           </div>
@@ -500,9 +543,7 @@ export default function CompanyPortal({
           <div className="card-meta-top" style={{ marginBottom: 10 }}>
             <h3 style={{ margin: 0, fontSize: '1rem', display: 'flex', alignItems: 'center', gap: 7 }}>
               <Lock size={17} color="#7c2d12" />
-              {isEs
-                ? 'Paso 2 · Información Privada del RUP y Capacidad Interna'
-                : 'Step 2 · Private Financial & Qualification Data'}
+              {L(cfg.privateTitle)}
             </h3>
             <span className="visibility-pill private">
               <Lock size={11} /> {isEs ? '100% Privado' : '100% Private'}
@@ -518,9 +559,7 @@ export default function CompanyPortal({
                   : 'This information is strictly private and confidential'}
               </strong>
               <p style={{ margin: '4px 0 0', fontSize: '0.82rem', lineHeight: 1.45 }}>
-                {isEs
-                  ? 'Los indicadores financieros del RUP, el tope real de experiencia y las certificaciones internas NO aparecen en registros públicos. Se guardan únicamente bajo tu cuenta empresarial autenticada, nunca son visibles para otras empresas ni terceros, y solo se usan para calcular tu semáforo de calificación.'
-                  : 'Internal financial ratios, real experience ceilings, and certifications are not publicly available. They are stored solely inside your authenticated account, never visible to other companies, and used exclusively to score tender eligibility for you.'}
+                {L(cfg.privateNote)}
               </p>
             </div>
           </div>
@@ -528,7 +567,7 @@ export default function CompanyPortal({
           <div className="form-grid-3">
             <div className="field">
               <label>
-                {isEs ? 'Índice de Liquidez RUP *' : 'Liquidity Index *'}{' '}
+                {L(cfg.liquidityLabel)}{' '}
                 <span className="inline-tag private">{isEs ? 'Privado' : 'Private'}</span>
               </label>
               <input
@@ -546,7 +585,7 @@ export default function CompanyPortal({
 
             <div className="field">
               <label>
-                {isEs ? 'Nivel de Endeudamiento (%) *' : 'Debt Ratio (%) *'}{' '}
+                {L(cfg.debtLabel)}{' '}
                 <span className="inline-tag private">{isEs ? 'Privado' : 'Private'}</span>
               </label>
               <input
@@ -564,7 +603,7 @@ export default function CompanyPortal({
 
             <div className="field">
               <label>
-                {isEs ? 'Razón de Cobertura de Intereses *' : 'Interest Coverage *'}{' '}
+                {L(cfg.coverageLabel)}{' '}
                 <span className="inline-tag private">{isEs ? 'Privado' : 'Private'}</span>
               </label>
               <input
@@ -582,7 +621,7 @@ export default function CompanyPortal({
 
             <div className="field">
               <label>
-                {isEs ? 'Capital de Trabajo (SMMLV) *' : 'Working Capital (SMMLV) *'}{' '}
+                {L(cfg.workingCapitalLabel)}{' '}
                 <span className="inline-tag private">{isEs ? 'Privado' : 'Private'}</span>
               </label>
               <input
@@ -600,7 +639,7 @@ export default function CompanyPortal({
 
             <div className="field">
               <label>
-                {isEs ? 'Experiencia Total Acreditada (SMMLV) *' : 'Accredited Experience (SMMLV) *'}{' '}
+                {L(cfg.experienceLabel)}{' '}
                 <span className="inline-tag private">{isEs ? 'Privado' : 'Private'}</span>
               </label>
               <input
@@ -614,7 +653,7 @@ export default function CompanyPortal({
                 onChange={(e) => setMaxContractSmllv(e.target.value)}
                 placeholder="Ej. 1630"
               />
-              {selectedCandidate && selectedCandidate.maxPublicContractSmllv > 0 && (
+              {cfg.smmlvMode && selectedCandidate && selectedCandidate.maxPublicContractSmllv > 0 && (
                 <button
                   type="button"
                   className="helper-chip"
@@ -629,7 +668,7 @@ export default function CompanyPortal({
 
             <div className="field">
               <label>
-                {isEs ? 'Años de Experiencia *' : 'Years of Experience *'}{' '}
+                {L(cfg.yearsLabel)}{' '}
                 <span className="inline-tag private">{isEs ? 'Privado' : 'Private'}</span>
               </label>
               <input
@@ -658,6 +697,7 @@ export default function CompanyPortal({
           </div>
 
           <div className="form-grid-2" style={{ alignItems: 'end' }}>
+            {cfg.smmlvMode ? (
             <div className="field">
               <label>{isEs ? 'SMMLV de Referencia (COP)' : 'Reference SMMLV (COP)'}</label>
               <input
@@ -669,6 +709,12 @@ export default function CompanyPortal({
                 onChange={(e) => setSmmlvCop(e.target.value)}
               />
             </div>
+            ) : (
+              <div className="field">
+                <label>{isEs ? 'Moneda de referencia' : 'Reference currency'}</label>
+                <input className="input mono" value={cfg.currency} readOnly />
+              </div>
+            )}
             <div className="field">
               <label>
                 {isEs ? 'Certificaciones y Registros' : 'Certifications & Registrations'}{' '}
@@ -677,15 +723,15 @@ export default function CompanyPortal({
               <div className="checkbox-row" style={{ margin: '6px 0 0' }}>
                 <label>
                   <input type="checkbox" checked={hasRupActive} onChange={(e) => setHasRupActive(e.target.checked)} />
-                  RUP Vigente
+                  {L(cfg.certs.rup)}
                 </label>
                 <label>
                   <input type="checkbox" checked={hasInvima} onChange={(e) => setHasInvima(e.target.checked)} />
-                  INVIMA
+                  {L(cfg.certs.sector)}
                 </label>
                 <label>
                   <input type="checkbox" checked={hasIso9001} onChange={(e) => setHasIso9001(e.target.checked)} />
-                  ISO 9001
+                  {L(cfg.certs.iso)}
                 </label>
               </div>
             </div>

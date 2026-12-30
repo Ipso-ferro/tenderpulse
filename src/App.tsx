@@ -533,10 +533,11 @@ export default function App() {
       ALL: tenders.length,
       CO: 0,
       UK: 0,
+      AU: 0,
       US: 0,
     };
     tenders.forEach((it) => {
-      if (it.country === 'CO' || it.country === 'UK' || it.country === 'US') {
+      if (it.country === 'CO' || it.country === 'UK' || it.country === 'US' || it.country === 'AU') {
         counts[it.country] += 1;
       }
     });
@@ -1167,6 +1168,7 @@ export default function App() {
         ) : showCompanyOnboardingGate ? (
           <CompanyPortal
             lang={lang}
+            initialCountry={countryFilter}
             initialProfile={hasSavedProfile ? companyProfile : null}
             saving={savingProfile}
             onSaveProfile={saveCompanyProfileObj}
@@ -1335,7 +1337,7 @@ export default function App() {
 
               <div className="filter-row" style={{ justifyContent: 'space-between' }}>
                 <div className="pill-group">
-                  {(['ALL', 'CO', 'UK', 'US'] as const).map((c) => (
+                  {(['ALL', 'CO', 'UK', 'US', 'AU'] as const).map((c) => (
                     <button
                       key={c}
                       type="button"
@@ -1351,6 +1353,8 @@ export default function App() {
                         ? 'Colombia SECOP II'
                         : c === 'UK'
                         ? 'UK (FTS/CF)'
+                        : c === 'AU'
+                        ? 'Australia AusTender'
                         : 'US Federal'}
                     </button>
                   ))}
@@ -2318,6 +2322,7 @@ export default function App() {
                       <option value="CO">Colombia SECOP II</option>
                       <option value="UK">UK</option>
                       <option value="US">US Federal</option>
+                      <option value="AU">Australia AusTender</option>
                     </select>
                   </div>
                 </div>

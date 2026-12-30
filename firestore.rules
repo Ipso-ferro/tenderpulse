@@ -3,8 +3,8 @@ rules_version = '2';
 // Assumed Data Model:
 // - Collection companyProfiles (ID: ownerId) -> fields: ownerId (string, immutable, 1..128), companyName (string, 1..140), nit (string, <=40), sectors (list of sector enums, <=12), unspscCodes (list of strings 1..20, <=15), departments (list of strings 1..60, <=15), smmlvCop (number, 500000..10000000), maxContractSmllv (number, 0..10000000), yearsExperience (number, 0..150), liquidityIndex (number, 0..1000), indebtednessRatio (number, 0..100), interestCoverage (number, -100..10000), workingCapitalSmllv (number, -1000000..10000000), hasInvima (bool), hasIso9001 (bool), hasRupActive (bool), updatedAt (ISO-8601 string, 19..40).
 // - Collection savedFichas (ID: auto) -> fields: ownerId (string, immutable, 1..128), tenderTitle (string, 1..400), buyer (string, 1..240), sector (enum: 11 sectors), verdict (enum: go|review|nogo), affinityScore (number, 0..100), objetoSummary (string, 1..1200), experienciaSummary (string, 1..1200), economicosSummary (string, 1..1200), adjudicacionSummary (string, 1..1200), whatsappText (string, 1..4000), officialUrl (empty or http/https url without userinfo, <=600), createdAt (ISO-8601 string, immutable, 19..40).
-// - Collection watchlists (ID: auto) -> fields: ownerId (string, immutable, 1..128), name (string, 1..100), sector (enum: ALL + 11 sectors), keywords (list of strings 1..60, <=15), country (enum: ALL|UK|US|CO), language (enum: ALL|en|es), minValueUsd (number, 0..1e10), channel (enum: email|telegram|webhook), destination (empty or channel-validated string, <=200), frequency (enum: instant|daily), active (bool), createdAt (ISO-8601 string, immutable, 19..40), updatedAt (ISO-8601 string, 19..40).
-// - Collection savedTenders (ID: auto) -> fields: ownerId (string, immutable, 1..128), tenderId (string, immutable, 1..140), tenderTitle (string, 1..400), buyer (string, 1..240), country (enum: UK|US|CO), sourceLabel (string, 1..80), deadlineAt (string, <=40), valueDisplay (string, <=80), officialUrl (empty or http/https url without userinfo, <=600), stage (enum: watching|qualifying|bidding|submitted; 'watching' on create), notes (string, <=1500), createdAt (ISO-8601 string, immutable, 19..40), updatedAt (ISO-8601 string, 19..40).
+// - Collection watchlists (ID: auto) -> fields: ownerId (string, immutable, 1..128), name (string, 1..100), sector (enum: ALL + 11 sectors), keywords (list of strings 1..60, <=15), country (enum: ALL|UK|US|CO|AU), language (enum: ALL|en|es), minValueUsd (number, 0..1e10), channel (enum: email|telegram|webhook), destination (empty or channel-validated string, <=200), frequency (enum: instant|daily), active (bool), createdAt (ISO-8601 string, immutable, 19..40), updatedAt (ISO-8601 string, 19..40).
+// - Collection savedTenders (ID: auto) -> fields: ownerId (string, immutable, 1..128), tenderId (string, immutable, 1..140), tenderTitle (string, 1..400), buyer (string, 1..240), country (enum: UK|US|CO|AU), sourceLabel (string, 1..80), deadlineAt (string, <=40), valueDisplay (string, <=80), officialUrl (empty or http/https url without userinfo, <=600), stage (enum: watching|qualifying|bidding|submitted; 'watching' on create), notes (string, <=1500), createdAt (ISO-8601 string, immutable, 19..40), updatedAt (ISO-8601 string, 19..40).
 // - Collection proRequests (ID: auto) -> fields: ownerId (string, immutable, 1..128), companyName (string, 1..120), contactEmail (valid email, <=160), telegramHandle (string, <=80), sector (string, 1..120), targetMarkets (string, 1..160), plan (enum: pro|agency), status (must be 'pending' on create), createdAt (ISO-8601 string, immutable, 19..40).
 //
 // Access Matrix:
@@ -195,7 +195,7 @@ service cloud.firestore {
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
         && (data.sector == 'ALL' || isValidSector(data.sector))
         && isValidStringList15(data.keywords, 60)
-        && data.country in ['ALL', 'UK', 'US', 'CO']
+        && data.country in ['ALL', 'UK', 'US', 'CO', 'AU']
         && data.language in ['ALL', 'en', 'es']
         && data.minValueUsd is number && data.minValueUsd >= 0 && data.minValueUsd <= 10000000000
         && data.channel in ['email', 'telegram', 'webhook']
@@ -219,7 +219,7 @@ service cloud.firestore {
         && data.tenderId is string && data.tenderId.size() >= 1 && data.tenderId.size() <= 140
         && data.tenderTitle is string && data.tenderTitle.size() >= 1 && data.tenderTitle.size() <= 400
         && data.buyer is string && data.buyer.size() >= 1 && data.buyer.size() <= 240
-        && data.country in ['UK', 'US', 'CO']
+        && data.country in ['UK', 'US', 'CO', 'AU']
         && data.sourceLabel is string && data.sourceLabel.size() >= 1 && data.sourceLabel.size() <= 80
         && data.deadlineAt is string && data.deadlineAt.size() <= 40
         && data.valueDisplay is string && data.valueDisplay.size() <= 80

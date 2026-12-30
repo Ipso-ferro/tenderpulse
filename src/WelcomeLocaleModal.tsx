@@ -10,7 +10,7 @@ export interface SavedLocalePrefs {
 }
 
 const STORAGE_KEY = 'tenderpulse_locale_v1';
-const VALID_COUNTRIES: readonly LocaleCountry[] = ['ALL', 'CO', 'UK', 'US'];
+const VALID_COUNTRIES: readonly LocaleCountry[] = ['ALL', 'CO', 'UK', 'US', 'AU'];
 const VALID_LANGS: readonly LangCode[] = ['es', 'en'];
 
 export function readSavedLocale(): SavedLocalePrefs | null {
@@ -62,6 +62,9 @@ export function detectBrowserLocaleDefaults(): SavedLocalePrefs {
   }
   if (tz === 'Europe/London' || navLang === 'en-gb') {
     return { country: 'UK', lang: 'en' };
+  }
+  if (tz.startsWith('Australia/') || navLang === 'en-au') {
+    return { country: 'AU', lang: 'en' };
   }
   if (navLang === 'en-us' || (tz.startsWith('America/') && navLang.startsWith('en'))) {
     return { country: 'US', lang: 'en' };
@@ -154,6 +157,36 @@ export function CountryFlagIcon({
           fill="none"
           stroke="rgba(15, 23, 42, 0.12)"
         />
+      </svg>
+    );
+  }
+
+  if (country === 'AU') {
+    const dots: Array<[number, number, number]> = [
+      [8, 25, 2.4],
+      [24, 7, 1.5],
+      [19, 14, 1.5],
+      [29, 13, 1.5],
+      [24, 25, 1.5],
+      [26, 17, 1],
+    ];
+    return (
+      <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" style={{ display: 'block', flexShrink: 0 }}>
+        <defs>
+          <clipPath id={clipId}>
+            <rect width="32" height="32" rx="8" />
+          </clipPath>
+        </defs>
+        <g clipPath={`url(#${clipId})`}>
+          <rect width="32" height="32" fill="#012169" />
+          <path d="M0 0L16 16M16 0L0 16" stroke="#fff" strokeWidth="3" />
+          <path d="M8 0V16M0 8H16" stroke="#fff" strokeWidth="5" />
+          <path d="M8 0V16M0 8H16" stroke="#C8102E" strokeWidth="3" />
+          {dots.map((d, i) => (
+            <circle key={i} cx={d[0]} cy={d[1]} r={d[2]} fill="#fff" />
+          ))}
+        </g>
+        <rect x="0.5" y="0.5" width="31" height="31" rx="7.5" fill="none" stroke="rgba(15, 23, 42, 0.12)" />
       </svg>
     );
   }
@@ -252,10 +285,17 @@ const COUNTRY_OPTIONS: readonly CountryOption[] = [
     metaEn: 'Find a Tender · Contracts Finder · GBP',
   },
   {
+    code: 'AU',
+    nameEs: 'Australia',
+    nameEn: 'Australia',
+    metaEs: 'AusTender · Contratos federales · AUD',
+    metaEn: 'AusTender · Federal contracts · AUD',
+  },
+  {
     code: 'ALL',
     nameEs: 'Internacional / Otro país',
     nameEn: 'Global / Other country',
-    metaEs: 'Colombia, UK y EE. UU.',
+    metaEs: 'Todos los países activos',
     metaEn: 'All active portals',
   },
 ];
@@ -317,7 +357,7 @@ export default function WelcomeLocaleModal({
     setDraftCountry(code);
     if (!langManuallyTouched) {
       if (code === 'CO') setDraftLang('es');
-      else if (code === 'US' || code === 'UK') setDraftLang('en');
+      else if (code === 'US' || code === 'UK' || code === 'AU') setDraftLang('en');
     }
   }
 

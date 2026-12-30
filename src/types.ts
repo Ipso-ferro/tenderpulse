@@ -1,5 +1,5 @@
-export type TenderSource = 'uk-fts' | 'uk-cf' | 'us-grants' | 'co-secop';
-export type CountryCode = 'UK' | 'US' | 'CO';
+export type TenderSource = 'uk-fts' | 'uk-cf' | 'us-grants' | 'co-secop' | 'au-austender';
+export type CountryCode = 'UK' | 'US' | 'CO' | 'AU';
 export type LangCode = 'en' | 'es';
 export type SectorCode =
   | 'construccion'

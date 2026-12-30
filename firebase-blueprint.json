@@ -149,7 +149,7 @@
           "items": { "type": "string", "maxLength": 60 },
           "maxItems": 15
         },
-        "country": { "type": "string", "enum": ["ALL", "UK", "US", "CO"] },
+        "country": { "type": "string", "enum": ["ALL", "UK", "US", "CO", "AU"] },
         "language": { "type": "string", "enum": ["ALL", "en", "es"] },
         "minValueUsd": { "type": "number" },
         "channel": { "type": "string", "enum": ["email", "telegram", "webhook"] },
@@ -184,7 +184,7 @@
         "tenderId": { "type": "string", "maxLength": 140 },
         "tenderTitle": { "type": "string", "maxLength": 400 },
         "buyer": { "type": "string", "maxLength": 240 },
-        "country": { "type": "string", "enum": ["UK", "US", "CO"] },
+        "country": { "type": "string", "enum": ["UK", "US", "CO", "AU"] },
         "sourceLabel": { "type": "string", "maxLength": 80 },
         "deadlineAt": { "type": "string", "maxLength": 40 },
         "valueDisplay": { "type": "string", "maxLength": 80 },
